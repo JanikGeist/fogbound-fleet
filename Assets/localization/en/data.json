@@ -1,0 +1,21 @@
+{
+	"ship.carrier.name": "Carrier",
+	"ship.battleship.name": "Battleship",
+	"ship.cruiser.name": "Cruiser",
+	"ship.submarine.name": "Submarine",
+	"ship.destroyer.name": "Destroyer",
+	"rules.classic.name": "Classic",
+	"rules.classic.desc": "One shot per turn. Find and sink all five ships before the enemy sinks yours.",
+	"rules.full_fleet.name": "Full Fleet",
+	"rules.full_fleet.desc": "Ten ships a side that may not touch each other. A hit gives you another shot.",
+	"rules.salvo.name": "Salvo",
+	"rules.salvo.desc": "You fire one shot for each of your ships still afloat. Every ship you lose costs you firepower.",
+	"rules.fleet_orders.name": "Fleet Orders",
+	"rules.fleet_orders.desc": "Classic, but every ship has its own special order, such as an air strike or a torpedo. The first hit unlocks them.",
+	"map.open_sea.name": "Open Sea",
+	"map.archipelago.name": "Archipelago",
+	"map.atoll.name": "Atoll",
+	"map.strait.name": "The Strait",
+	"map.drift_ice.name": "Drift Ice",
+	"map.three_brothers.name": "Three Brothers"
+}

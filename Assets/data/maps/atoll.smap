@@ -1,0 +1,14 @@
+{
+  "Id": "atoll",
+  "NameToken": "map.atoll.name",
+  "Width": 12,
+  "Height": 12,
+  "Land": "............\n............\n....###.....\n...#....#...\n..#......#..\n.........#..\n..#......#..\n..#......#..\n...#....#...\n.....###....\n............\n............",
+  "IslandPrefab": null,
+  "IslandStyle": 1,
+  "Landmark": 1,
+  "DefaultTimeOfDay": "midday",
+  "DefaultWeather": "clear",
+  "__references": [],
+  "__version": 0
+}

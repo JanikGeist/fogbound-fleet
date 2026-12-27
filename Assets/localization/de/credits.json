@@ -1,0 +1,19 @@
+{
+	"credits.title": "Mitwirkende",
+	"credits.none_yet": "Noch keine.",
+	"credits.section.code": "Code",
+	"credits.code.rights": "Fogbound Fleet. Alle Rechte vorbehalten.",
+	"credits.section.engine": "Engine",
+	"credits.engine.sbox": "Engine und Editor von Facepunch Studios, genutzt unter der s&box-EULA",
+	"credits.fonts.poppins": "Indian Type Foundry, SIL Open Font License 1.1",
+	"credits.fonts.robotomono": "Christian Robertson (Google), Apache-Lizenz 2.0",
+	"credits.engine.template": "Projektvorlage aus s&box",
+	"credits.section.art": "Grafik",
+	"credits.section.audio": "Audio",
+	"credits.audio.voices": "Funkmeldungen: künstlich erzeugte Stimmen erfundener Sprecher (Qwen-Team, Apache-Lizenz 2.0)",
+	"credits.audio.music": "Musik: \"Lost Frontier\", \"Heart of Nowhere\", \"The Descent\", \"Consort for Brass\", \"Greta Sting\" (incompetech.com). Lizenziert unter Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0. Lautstärke angepasst.",
+	"credits.audio.sonniss": "Soundeffekte und Ambiente: unsere Mischungen aus Aufnahmen von 3maze, Airborne Sound, Alexander Kopeikin, BlueZone, Soundrangers, The Sound Pack Tree und West Wolf (Sonniss-GDC-Bundle-Lizenz)",
+	"credits.audio.campfire": "Schiffsbrände: „Campfire sound ambience“ (Wikimedia Commons). Lizenziert unter Creative Commons: By Attribution 3.0, creativecommons.org/licenses/by/3.0. Tonhöhe geändert, gefiltert, gemischt und als Schleife geschnitten.",
+	"credits.audio.fireworks": "Siegesfeuerwerk: gemeinfreie Aufnahmen von stephan und ezwa",
+	"credits.section.fonts": "Schriften"
+}

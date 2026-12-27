@@ -1,0 +1,1 @@
+{"UI":true,"Volume":"1","Pitch":"0.97,1.03","SelectionMode":"RandomExclusive","Sounds":["sounds/ui/rotate_01.vsnd","sounds/ui/rotate_02.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"UI"},"__references":[],"__version":1}

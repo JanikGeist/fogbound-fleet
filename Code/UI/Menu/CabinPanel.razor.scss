@@ -1,0 +1,440 @@
+@import "/UI/Styles/theme.scss";
+
+CabinPanel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+
+	i {
+		font-family: "Material Icons";
+	}
+
+	.sidebar {
+		.top {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+		}
+
+		.tabs .chip {
+			padding: 10px 8px;
+			white-space: nowrap;
+		}
+
+		.surprise {
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			padding: 6px 14px;
+			font-size: 18px;
+		}
+	}
+
+	// What scrolls between the tabs and Back.
+	.scroll {
+		flex-direction: column;
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-basis: 0;
+		min-height: 0;
+		overflow-y: scroll;
+
+		> * {
+			flex-shrink: 0;
+		}
+	}
+
+	// A category's heading: a click folds it.
+	CabinFold {
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		gap: 12px;
+		padding: 2px 6px;
+		border-radius: 4px;
+		cursor: pointer;
+		pointer-events: all;
+
+		&:hover {
+			background-color: rgba( 55, 95, 128, 0.6 );
+		}
+
+		.section {
+			margin-top: 0;
+		}
+
+		.value {
+			flex-grow: 1;
+			font-size: 17px;
+		}
+
+		i {
+			font-size: 24px;
+		}
+	}
+
+	CabinFlagTab {
+		gap: 8px;
+
+		.group {
+			flex-direction: column;
+			gap: 6px;
+		}
+
+		.grid {
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 6px;
+		}
+
+		.tile {
+			flex-direction: column;
+			align-items: center;
+			background-color: rgba( 30, 55, 78, 0.6 );
+			border: 2px solid rgba( 150, 190, 215, 0.2 );
+			border-radius: 6px;
+			cursor: pointer;
+
+			&:hover {
+				background-color: rgba( 55, 95, 128, 0.95 );
+			}
+
+			&.selected {
+				background-color: rgba( 30, 105, 140, 0.95 );
+				border-color: $accent;
+			}
+		}
+
+		.pattern {
+			width: 69px;
+			height: 48px;
+			padding: 3px;
+			justify-content: center;
+
+			.none {
+				font-size: 26px;
+				opacity: 0.6;
+			}
+
+			FlagImage {
+				width: 100%;
+				height: 100%;
+				background-size: 100% 100%;
+			}
+		}
+
+		.emblem {
+			width: 60px;
+			height: 66px;
+
+			// All of the tile, or what the cost leaves of it.
+			.picture {
+				flex-grow: 1;
+				width: 100%;
+				align-items: center;
+				justify-content: center;
+			}
+
+			EmblemImage {
+				width: 40px;
+				height: 40px;
+				background-size: contain;
+			}
+
+			.none {
+				font-size: 32px;
+				opacity: 0.6;
+			}
+
+			// Not the player's yet: dark, a pale picture, a lock in the corner, and below what it takes.
+			&.locked {
+				background-color: rgba( 8, 18, 28, 0.75 );
+				border-color: rgba( 150, 190, 215, 0.1 );
+
+				EmblemImage {
+					width: 32px;
+					height: 32px;
+					opacity: 0.45;
+				}
+
+				&:hover {
+					background-color: rgba( 55, 95, 128, 0.95 );
+				}
+
+				&.selected {
+					background-color: rgba( 30, 105, 140, 0.95 );
+					border-color: $accent;
+
+					EmblemImage {
+						opacity: 1;
+					}
+				}
+			}
+
+			.lock {
+				position: absolute;
+				top: 2px;
+				right: 2px;
+				font-size: 13px;
+				color: #b9cbd6;
+			}
+
+			.cost {
+				width: 100%;
+				height: 20px;
+				align-items: center;
+				justify-content: center;
+				background-color: rgba( 0, 0, 0, 0.3 );
+
+				i {
+					font-size: 16px;
+					color: #b9cbd6;
+				}
+			}
+
+			AnchorAmount {
+				gap: 3px;
+				font-size: 14px;
+			}
+		}
+
+		.slots {
+			flex-direction: row;
+			gap: 6px;
+
+			.slot {
+				flex-direction: row;
+				flex-grow: 1;
+				flex-basis: 0;
+				align-items: center;
+				justify-content: center;
+				gap: 8px;
+				padding: 5px 8px;
+				font-size: 17px;
+			}
+
+			.dot {
+				width: 20px;
+				height: 20px;
+				border: 1px solid rgba( 232, 240, 246, 0.7 );
+				border-radius: 10px;
+			}
+		}
+
+		.swatch {
+			width: 38px;
+			height: 32px;
+			border: 1px solid rgba( 232, 240, 246, 0.35 );
+			border-radius: 5px;
+			cursor: pointer;
+
+			&:hover {
+				border: 2px solid rgba( 232, 240, 246, 0.8 );
+			}
+
+			// White with a dark edge inside it: visible on every colour.
+			&.selected {
+				border: 3px solid white;
+				box-shadow: inset 0px 0px 0px 2px rgba( 8, 22, 38, 0.95 );
+			}
+		}
+
+		.option {
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			height: 36px;
+
+			.option-label {
+				width: 88px;
+				font-size: 17px;
+			}
+
+			.chip {
+				padding: 4px 12px;
+				font-size: 17px;
+			}
+
+			.value {
+				font-size: 17px;
+			}
+		}
+
+		// Taller than its track, so it is easy to catch.
+		.slider {
+			width: 300px;
+			height: 32px;
+			margin-right: 8px;
+			align-items: center;
+			cursor: pointer;
+			pointer-events: all;
+
+			.track {
+				width: 100%;
+				height: 16px;
+				background-color: rgba( 30, 55, 78, 0.9 );
+				border: 2px solid rgba( 150, 190, 215, 0.35 );
+				border-radius: 8px;
+				pointer-events: none;
+			}
+
+			.fill {
+				height: 100%;
+				background-color: rgba( 60, 160, 205, 0.95 );
+				border-radius: 6px;
+				pointer-events: none;
+			}
+		}
+
+		// The row the arrow keys are on.
+		.focus {
+			background-color: rgba( 111, 227, 255, 0.14 );
+			border-radius: 6px;
+		}
+	}
+
+	CabinRewardTab {
+		gap: 5px;
+
+		.reward {
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 10px;
+			height: 44px;
+			padding: 0 14px;
+			background-color: rgba( 30, 55, 78, 0.6 );
+			border: 2px solid rgba( 150, 190, 215, 0.2 );
+			border-radius: 6px;
+			cursor: pointer;
+
+			&:hover {
+				background-color: rgba( 55, 95, 128, 0.95 );
+			}
+
+			// Not the player's yet: dark, with a lock and a pale name.
+			&.locked {
+				background-color: rgba( 8, 18, 28, 0.75 );
+				border-color: rgba( 150, 190, 215, 0.1 );
+
+				.name, TitleLine {
+					opacity: 0.55;
+				}
+
+				&:hover {
+					background-color: rgba( 55, 95, 128, 0.95 );
+				}
+			}
+
+			&.selected, &.locked.selected {
+				background-color: rgba( 30, 105, 140, 0.95 );
+				border-color: $accent;
+
+				.name, TitleLine {
+					opacity: 1;
+				}
+			}
+		}
+
+		.space {
+			flex-grow: 1;
+		}
+
+		.lock {
+			font-size: 18px;
+			color: #b9cbd6;
+		}
+
+		.name, TitleLine {
+			font-size: 20px;
+			font-weight: 600;
+			white-space: nowrap;
+
+			&.none {
+				font-weight: 400;
+			}
+		}
+
+		.state {
+			flex-direction: row;
+			align-items: center;
+			gap: 6px;
+			font-size: 17px;
+			white-space: nowrap;
+
+			i {
+				font-size: 20px;
+			}
+
+			&.earn {
+				color: #b9cbd6;
+			}
+		}
+
+		AnchorAmount {
+			font-size: 18px;
+		}
+	}
+
+	// Above 100 %: smaller pictures and tighter rows. The lists fit; the flag maker scrolls a little until a category is folded.
+	&.large-ui {
+		CabinFlagTab {
+			gap: 6px;
+
+			.group {
+				gap: 4px;
+			}
+
+			.pattern {
+				width: 46px;
+				height: 34px;
+				padding: 2px;
+			}
+
+			.swatch {
+				width: 36px;
+				height: 28px;
+			}
+
+			.emblem {
+				height: 54px;
+
+				EmblemImage {
+					width: 34px;
+					height: 34px;
+				}
+
+				&.locked EmblemImage {
+					width: 28px;
+					height: 28px;
+				}
+			}
+
+			.option {
+				height: 33px;
+
+				.chip {
+					padding: 2px 12px;
+				}
+			}
+		}
+
+		CabinRewardTab {
+			gap: 3px;
+
+			.reward {
+				height: 34px;
+			}
+
+			.name, TitleLine {
+				font-size: 18px;
+			}
+
+			.state {
+				font-size: 15px;
+			}
+		}
+	}
+}

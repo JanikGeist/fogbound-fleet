@@ -1,0 +1,161 @@
+@import "/UI/Styles/theme.scss";
+
+MenuDropdown {
+	position: relative;
+	flex-direction: column;
+	flex-grow: 1;
+	flex-shrink: 1;
+	min-width: 0;
+	font-family: $font;
+	color: $text;
+
+	.field {
+		flex-direction: row;
+		align-items: center;
+		height: 44px;
+		padding: 0 14px 0 16px;
+		gap: 12px;
+		background-color: rgba( 22, 44, 62, 0.92 );
+		border: 1px solid rgba( 150, 190, 215, 0.32 );
+		border-radius: 6px;
+		box-shadow: 0px 2px 6px rgba( 0, 8, 18, 0.45 );
+		cursor: pointer;
+		transition: all 0.1s ease;
+
+		&:hover {
+			background-color: rgba( 36, 68, 92, 0.95 );
+			border-color: rgba( 190, 230, 250, 0.6 );
+		}
+
+		&:active {
+			background-color: rgba( 30, 92, 124, 0.95 );
+		}
+	}
+
+	.value {
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-size: 19px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.caret {
+		flex-shrink: 0;
+	}
+
+	// A chevron drawn from two borders, so it needs no glyph from the font.
+	.caret {
+		width: 9px;
+		height: 9px;
+		margin-top: -4px;
+		border-right: 2px solid $accent;
+		border-bottom: 2px solid $accent;
+		transform: rotate( 45deg );
+		transition: all 0.1s ease;
+	}
+
+	&.open .field {
+		border-color: $accent;
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
+
+		.caret {
+			margin-top: 4px;
+			transform: rotate( 225deg );
+		}
+	}
+
+	&.focused .field {
+		border-color: $accent;
+		box-shadow: 0px 0px 0px 2px rgba( 111, 227, 255, 0.35 );
+	}
+
+	// The description of an option, beside the list (its top follows the option) or beside the closed field under the pointer.
+	.about {
+		position: absolute;
+		top: 0;
+		left: 100%;
+		margin-left: 12px;
+		width: 340px;
+		z-index: 110;
+		padding: 12px 16px;
+		background-color: rgb( 10, 24, 38 );
+		border: 1px solid rgba( 150, 190, 215, 0.5 );
+		border-radius: 6px;
+		box-shadow: 0px 8px 18px rgba( 0, 6, 14, 0.7 );
+		font-size: 17px;
+		white-space: normal;
+		pointer-events: none;
+	}
+
+	.field .about {
+		display: none;
+	}
+
+	.field:hover .about {
+		display: flex;
+	}
+
+	.list {
+		position: absolute;
+		top: 43px;
+		left: 0;
+		right: 0;
+		z-index: 100;
+		flex-direction: column;
+		max-height: 300px;
+		overflow-y: scroll;
+		padding: 4px 0;
+		background-color: rgb( 10, 24, 38 );
+		border: 1px solid $accent;
+		border-top: 1px solid rgba( 150, 190, 215, 0.25 );
+		border-bottom-left-radius: 6px;
+		border-bottom-right-radius: 6px;
+		box-shadow: 0px 8px 18px rgba( 0, 6, 14, 0.7 );
+	}
+
+	&.up .list {
+		top: auto;
+		bottom: 43px;
+		border: 1px solid $accent;
+		border-radius: 6px 6px 0 0;
+		box-shadow: 0px -4px 18px rgba( 0, 6, 14, 0.7 );
+	}
+
+	&.up.open .field {
+		border-radius: 0 0 6px 6px;
+	}
+
+	.option {
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		height: 38px;
+		padding: 0 16px 0 12px;
+		gap: 10px;
+		font-size: 18px;
+		white-space: nowrap;
+		cursor: pointer;
+
+		.mark {
+			width: 4px;
+			height: 18px;
+			border-radius: 2px;
+		}
+
+		&.highlight {
+			background-color: rgba( 55, 100, 132, 0.75 );
+		}
+
+		&.selected {
+			color: $accent;
+
+			.mark {
+				background-color: $accent;
+			}
+		}
+	}
+}

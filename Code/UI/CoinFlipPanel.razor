@@ -1,0 +1,51 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The coin toss for the first shot: each side of the coin is a player's flag (CoinFlipStep). *@
+<root class="@(Flip is null ? "" : "on")">
+	@if ( Flip is { } flip )
+	{
+		<div class="coin" @ref="Coin">
+			<div class="face @(flip.OwnSideUp ? "own" : "enemy")">
+				<i>anchor</i>
+				<FlagImage class="flag" Design=@Director.Battlefield.OwnFlag style="opacity: @(flip.OwnSideUp ? 1 : 0)" />
+				<FlagImage class="flag" Design=@Director.Battlefield.EnemyFlag style="opacity: @(flip.OwnSideUp ? 0 : 1)" />
+			</div>
+		</div>
+		<label class="text @(flip.Landed ? "landed" : "")">@Text( flip )</label>
+	}
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	private static CoinFlipStep Flip => CoinFlipStep.Current;
+
+	private Panel Coin { get; set; }
+
+	private string Text( CoinFlipStep flip ) => !flip.Landed ? Loc.T( "battle.coin.title" )
+		: flip.OwnStarts ? Loc.T( "battle.coin.you" )
+		: Director.Online is { } online ? Loc.T( "battle.coin.opponent", "name", online.OpponentInfo.Name )
+		: Loc.T( "battle.coin.enemy" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( Flip is not { } flip || !Coin.IsValid() )
+		{
+			return;
+		}
+
+		var transform = new PanelTransform();
+		transform.AddTranslateY( Length.Pixels( -170f * flip.Height ) );
+		transform.AddScale( new Vector3( 1f + (0.25f * flip.Height), System.MathF.Max( 0.04f, System.MathF.Abs( System.MathF.Cos( flip.Angle ) ) ) * (1f + (0.25f * flip.Height)), 1f ) );
+		Coin.Style.Transform = transform;
+	}
+
+	protected override int BuildHash() => System.HashCode.Combine( Flip, Flip?.Landed, Flip?.OwnSideUp, Loc.LanguageCode );
+}

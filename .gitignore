@@ -1,0 +1,37 @@
+# --- from the s&box template (templates/template.gitignore) ---
+# Editor files
+.vs/*
+.vscode/*
+*.csproj
+!tests/**/*.csproj
+obj
+bin
+Properties/*
+code/Properties/*
+*launchSettings.json
+*.sln
+*.slnx
+*idea
+
+# Asset files
+.sbox/*
+*.generated.*
+*.*_c
+!*.shader_c
+*.los
+*.vpk
+
+# Exported / standalone games
+Exports/
+
+# --- project additions ---
+TestResults/
+*.user
+Thumbs.db
+.DS_Store
+
+# Editor-derived binary scene data
+*.*_d
+
+# Python bytecode (tools/*.py)
+__pycache__/

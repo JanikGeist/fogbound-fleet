@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Core is compiled into the test assembly as linked source, so coverlet must include the test assembly itself
+     and then exclude the test classes to measure Code/Core only. -->
+<RunSettings>
+	<DataCollectionRunSettings>
+		<DataCollectors>
+			<DataCollector friendlyName="XPlat Code Coverage">
+				<Configuration>
+					<IncludeTestAssembly>true</IncludeTestAssembly>
+					<Exclude>[*]Schiffe.Core.Tests.*</Exclude>
+					<Format>cobertura</Format>
+				</Configuration>
+			</DataCollector>
+		</DataCollectors>
+	</DataCollectionRunSettings>
+</RunSettings>

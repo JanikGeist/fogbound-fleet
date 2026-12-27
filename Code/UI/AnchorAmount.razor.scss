@@ -1,0 +1,24 @@
+@import "/UI/Styles/theme.scss";
+
+AnchorAmount {
+	flex-direction: row;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 8px;
+	font-size: 20px;
+	color: $anchor;
+
+	.amount {
+		font-family: $mono;
+		font-weight: 600;
+	}
+
+	i {
+		font-family: "Material Icons";
+	}
+
+	.note {
+		font-size: 17px;
+		color: #b9cbd6;
+	}
+}

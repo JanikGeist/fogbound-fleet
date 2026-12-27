@@ -1,0 +1,10 @@
+// Paint of the parachute (tools/blender/props.py).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/orders/parachute_paint.png"
+	g_flPaintRoughness "0.480"
+	g_flPaintMetalness "0.000"
+}

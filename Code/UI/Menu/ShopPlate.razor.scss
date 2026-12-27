@@ -1,0 +1,45 @@
+@import "/UI/Styles/theme.scss";
+@import "/UI/Styles/plate.scss";
+
+ShopPlate {
+	@include plate;
+
+	.colours {
+		flex-direction: row;
+		gap: 10px;
+		margin-top: 6px;
+	}
+
+	.colour {
+		flex-direction: row;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 14px 6px 6px;
+		font-size: 18px;
+		background-color: rgba( 30, 55, 78, 0.6 );
+		border: 2px solid rgba( 150, 190, 215, 0.3 );
+		border-radius: 6px;
+		cursor: pointer;
+
+		&:hover {
+			background-color: rgba( 55, 95, 128, 0.95 );
+		}
+
+		&.selected {
+			background-color: rgba( 30, 105, 140, 0.95 );
+			border-color: $accent;
+		}
+
+		CamoSwatch {
+			width: 66px;
+			height: 36px;
+			background-size: cover;
+			background-position: center;
+			border-radius: 4px;
+		}
+
+		AnchorAmount {
+			font-size: 18px;
+		}
+	}
+}

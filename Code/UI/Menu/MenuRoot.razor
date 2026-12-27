@@ -1,0 +1,1333 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Ai;
+@using Schiffe.Core.Progress;
+@using Schiffe.Data;
+@using Schiffe.Game;
+@using System.Threading.Tasks;
+@using Schiffe.Presentation;
+@namespace Schiffe.UI
+@inherits PanelComponent
+
+<root class="screen-@_screen.ToString().ToLowerInvariant() @(_screen == MenuScreen.Online && LobbySetup is not null ? "in-lobby" : "") @SettingsStore.LargeUiCss">
+	@if ( _openRow >= 0 )
+	{
+		<div class="scrim" onclick=@CloseList></div>
+	}
+
+	<div class="title-block">
+		<label class="title">@Loc.T( "game.title.main" )</label>
+		<label class="title-fleet">@Loc.T( "game.title.fleet" )</label>
+		<label class="subtitle">@Loc.T( "menu.subtitle" )</label>
+	</div>
+
+	@if ( _screen == MenuScreen.Main )
+	{
+		<div class="card menu">
+			<button class="menu-button primary" onclick=@OpenSetup onmouseover=@Hover>@Loc.T( "menu.play_vs_ai" )</button>
+			<button class="menu-button" onclick=@OpenOnline onmouseover=@Hover>@Loc.T( "menu.online" )</button>
+			<button class="menu-button" onclick=@OpenShipyard onmouseover=@Hover>@Loc.T( "menu.shipyard" )</button>
+			<button class="menu-button" onclick=@OpenCabin onmouseover=@Hover>@Loc.T( "menu.cabin" )</button>
+			<button class="menu-button" onclick=@OpenRecords onmouseover=@Hover>@Loc.T( "menu.records" )</button>
+			<button class="menu-button" onclick=@OpenSettings onmouseover=@Hover>@Loc.T( "menu.settings" )</button>
+			<button class="menu-button" onclick=@OpenCredits onmouseover=@Hover>@Loc.T( "menu.credits" )</button>
+			<button class="menu-button" onclick=@Quit onmouseover=@Hover>@Loc.T( "menu.quit" )</button>
+		</div>
+
+		<div class="balance">
+			<AnchorAmount Text=@AnchorTexts.Balance Note=@BalanceNote />
+			<button class="chip icon" tooltip=@Loc.T( "shop.title" ) onclick=@OpenShop onmouseover=@Hover><i>storefront</i></button>
+		</div>
+		<div class="challenges">
+			<div class="top">
+				<div class="headline">
+					<label class="title">@Loc.T( "challenges.title" )</label>
+					<label class="next">@( Minimized ? $"{AnchorTexts.DoneToday} · {AnchorTexts.UntilNext}" : AnchorTexts.UntilNext )</label>
+				</div>
+				@if ( !Minimized )
+				{
+					<button class="chip icon @(AnchorLedger.CanRefresh ? "" : "off")" tooltip=@RefreshTip onclick=@RefreshChallenges onmouseover=@Hover><i>@(AnchorLedger.HasRefreshed ? "check" : "refresh")</i></button>
+				}
+				<button class="chip icon" tooltip=@Loc.T( Minimized ? "challenges.expand" : "challenges.minimize" ) onclick=@ToggleChallenges onmouseover=@Hover><i>@(Minimized ? "expand_more" : "expand_less")</i></button>
+			</div>
+			@for ( var i = 0; i < (Minimized ? 0 : DailyChallenges.PerDay); i++ )
+			{
+				var challenge = AnchorLedger.Today.Challenges[i];
+				var count = AnchorLedger.Count( i );
+				<div class="challenge @(count >= challenge.Target ? "done" : "")">
+					<div class="line">
+						<label class="name">@AnchorTexts.Challenge( challenge )</label>
+						<AnchorAmount Text=@DailyChallenges.Reward.ToString() />
+					</div>
+					<div class="track"><div class="fill" style="width: @(count * 100 / challenge.Target)%"></div></div>
+					<label class="count">@AnchorTexts.Progress( challenge, count )</label>
+				</div>
+			}
+		</div>
+	}
+	else if ( _screen == MenuScreen.Setup )
+	{
+		<div class="card setup">
+			<label class="heading">@Loc.T( "menu.setup.title" )</label>
+
+			@foreach ( var row in SetupRows() )
+			{
+				var r = row;
+				if ( r.Id == RowTime )
+				{
+					<label class="section">@Loc.T( "menu.setup.conditions" )</label>
+				}
+
+				<div class="row @(_openRow == r.Id ? "open" : "")">
+					<label class="row-label">@Loc.T( r.LabelToken )</label>
+					<MenuDropdown Labels=@r.Labels Hints=@r.Hints Selected=@r.Selected IsOpen=@(_openRow == r.Id) Focused=@(_keyboard && _navRow == r.Id) Highlight=@_highlight
+						Toggled=@( () => ToggleRow( r.Id ) ) Picked=@( ( int i ) => PickOption( r.Id, i ) ) Hovered=@( ( int i ) => HoverOption( i ) ) />
+				</div>
+			}
+
+			<label class="summary">@Summary</label>
+
+			<div class="actions">
+				<button class="menu-button @(_keyboard && _navRow == RowBack ? "focused" : "")" onclick=@OpenMain onmouseover=@Hover>@Loc.T( "menu.back" )</button>
+				<button class="menu-button primary @(_ruleId is null ? "disabled" : "") @(_keyboard && _navRow == RowStart ? "focused" : "")" onclick=@StartMatch onmouseover=@Hover>@Loc.T( "menu.start" )</button>
+			</div>
+		</div>
+
+		if ( PreviewCaption is { } caption )
+		{
+			<div class="preview-caption">
+				<label class="section">@Loc.T( "menu.setup.preview" )</label>
+				<label class="look">@caption</label>
+			</div>
+		}
+
+		if ( ShowTutorialCard )
+		{
+			<div class="tutorial-card">
+				<div class="top">
+					<i>school</i>
+					<label class="name">@Loc.T( "tutorial.card.title" )</label>
+					<AnchorAmount Text=@( $"+{TutorialReward}" ) />
+				</div>
+				<label class="text">@Loc.T( "tutorial.card.text" )</label>
+				<button class="menu-button @(_keyboard && _navRow == RowTutorial ? "focused" : "")" onclick=@StartTutorial onmouseover=@Hover>@Loc.T( "tutorial.offer.play" )</button>
+			</div>
+		}
+	}
+	else if ( _screen == MenuScreen.Online && LobbySetup is not null )
+	{
+		<LobbyPanel Rows=@LobbyRows OpenRow=@_openRow Highlight=@_highlight Caption=@PreviewCaption Toggled=@ToggleRow Picked=@PickOption Hovered=@HoverOption />
+		@if ( _lobbyMenuOpen )
+		{
+			<LobbyMenu @ref="_lobbyMenu" Closed=@CloseLobbyMenu />
+		}
+	}
+	else if ( _screen == MenuScreen.Online && (OnlineLobby.IsJoining || OnlineLobby.IsGuest) )
+	{
+		<div class="card">
+			<label class="summary">@Loc.T( "online.guest.connecting" )</label>
+			<div class="actions">
+				<button class="menu-button" onclick=@LeaveLobby onmouseover=@Hover>@Loc.T( "online.guest.leave" )</button>
+			</div>
+		</div>
+	}
+	else if ( _screen == MenuScreen.Online )
+	{
+		<div class="online">
+			@if ( OnlineLobby.ErrorToken is { } errorToken )
+			{
+				<label class="error">@Loc.T( errorToken, "detail", OnlineLobby.ErrorDetail ?? "" )</label>
+			}
+
+			<div class="halves">
+				<div class="card join">
+					<div class="top">
+						<label class="heading">@Loc.T( "online.list.title" )</label>
+						<button class="chip icon" tooltip=@Loc.T( _refreshing ? "online.list.refreshing" : "online.list.refresh" ) onclick=@RefreshLobbies onmouseover=@Hover><i>@(_refreshing ? "hourglass_top" : "refresh")</i></button>
+					</div>
+
+					<div class="lobby-list">
+						@if ( _lobbies.Count == 0 && !_refreshing )
+						{
+							<label class="hint">@Loc.T( "online.list.empty" )</label>
+						}
+
+						@foreach ( var entry in _lobbies )
+						{
+							var e = entry;
+							<div class="lobby-row @(e.Compatible && !e.Full ? "" : "unavailable")">
+								<label class="who">@e.Host</label>
+								<label class="friend">@(e.FriendsHost ? Loc.T( "online.list.friend" ) : "")</label>
+								<label class="what">@LobbyRow( e )</label>
+								@if ( !e.Compatible )
+								{
+									<label class="tag bad">@Loc.T( "online.list.version" )</label>
+								}
+								else if ( e.Full )
+								{
+									<label class="tag">@Loc.T( "online.list.full" )</label>
+								}
+								else
+								{
+									<button class="chip selected" onclick=@( () => JoinLobby( e ) ) onmouseover=@Hover>@Loc.T( "online.list.join" )</button>
+								}
+							</div>
+						}
+					</div>
+					<label class="hint">@Loc.T( "online.list.friends_hint" )</label>
+				</div>
+
+				<div class="card own">
+					<label class="heading">@Loc.T( "online.host" )</label>
+					<label class="static-label">@Loc.T( "online.privacy" )</label>
+					<button class="choice @(_friendsOnly ? "" : "selected")" onclick=@( () => SetPrivacy( false ) ) onmouseover=@Hover>
+						<label class="name">@Loc.T( "online.public" )</label>
+						<label class="desc">@Loc.T( "online.public.desc" )</label>
+					</button>
+					<button class="choice @(_friendsOnly ? "selected" : "")" onclick=@( () => SetPrivacy( true ) ) onmouseover=@Hover>
+						<label class="name">@Loc.T( "online.friends" )</label>
+						<label class="desc">@Loc.T( "online.friends.desc" )</label>
+					</button>
+					<label class="hint">@Loc.T( "online.lobby.create.hint" )</label>
+					<div class="spacer"></div>
+					<button class="menu-button primary" onclick=@HostLobby onmouseover=@Hover>@Loc.T( "online.lobby.create" )</button>
+				</div>
+			</div>
+
+			<div class="actions">
+				<button class="menu-button" onclick=@OpenMain onmouseover=@Hover>@Loc.T( "online.back" )</button>
+			</div>
+		</div>
+	}
+	else if ( _screen == MenuScreen.Shipyard )
+	{
+		<OrbitPad class="orbit" Target=@_shipyard />
+
+		<div class="sidebar">
+			<label class="heading">@Loc.T( "menu.shipyard" )</label>
+			<div class="tabs">
+				<button class="chip @(_shopping ? "" : "selected")" onclick=@( () => ShowTab( false ) ) onmouseover=@Hover>@Loc.T( "shipyard.paint" )</button>
+				<button class="chip @(_shopping ? "selected" : "")" onclick=@( () => ShowTab( true ) ) onmouseover=@Hover>@Loc.T( "shop.title" )</button>
+			</div>
+
+			@if ( _shopping )
+			{
+				<ShopList Shop=@_shop OnShip=@SelectShip OnItem=@SelectItem />
+			}
+			else
+			{
+				<label class="section">@Loc.T( "shipyard.ships" )</label>
+				<div class="ships">
+					@foreach ( var id in Camouflages.ShipClasses )
+					{
+						var ship = id;
+						var paint = Camouflages.Of( Shipyard.Paint, ship );
+						<button class="ship @(_shop.ShipId == ship ? "selected" : "")" onclick=@( () => SelectShip( ship ) ) onmouseover=@Hover>
+							<label class="name">@Name( $"ship.{ship}.name" )</label>
+							<label class="wears">@Name( Camouflages.NameToken( paint.Camo ) )</label>
+							<CamoSwatch ClassId=@ship Paint=@paint />
+						</button>
+					}
+				</div>
+
+				<label class="section">@Loc.T( "shipyard.camouflage", "Ship", Name( $"ship.{_shop.ShipId}.name" ) )</label>
+				<div class="camos">
+					@foreach ( var id in WearableCamos )
+					{
+						var paint = Camouflages.Fit( _shop.ShipId, Worn with { Camo = id } );
+						<button class="camo @(Worn.Camo == paint.Camo ? "selected" : "")" onclick=@( () => SelectPaint( paint ) ) onmouseover=@Hover>
+							<CamoSwatch ClassId=@_shop.ShipId Paint=@paint />
+							<label>@Name( Camouflages.NameToken( paint.Camo ) )</label>
+						</button>
+					}
+				</div>
+
+				<label class="section">@Loc.T( "shipyard.colour", "Camo", Name( Camouflages.NameToken( Worn.Camo ) ) )</label>
+				<div class="colours">
+					@foreach ( var id in WearableColours )
+					{
+						var paint = Worn with { Colour = id };
+						<button class="camo @(Worn == paint ? "selected" : "")" onclick=@( () => SelectPaint( paint ) ) onmouseover=@Hover>
+							<CamoSwatch ClassId=@_shop.ShipId Paint=@paint />
+							<label>@Name( Camouflages.ColourToken( id ) )</label>
+						</button>
+					}
+				</div>
+
+				<div class="spacer"></div>
+			}
+
+			<button class="menu-button" onclick=@OpenMain onmouseover=@Hover>@Loc.T( "menu.back" )</button>
+		</div>
+
+		<div class="views">
+			<button class="chip" onclick=@( () => LookAtShip( true ) ) onmouseover=@Hover>@Loc.T( "shipyard.view.battle" )</button>
+			<button class="chip" onclick=@( () => LookAtShip( false ) ) onmouseover=@Hover>@Loc.T( "shipyard.view.reset" )</button>
+		</div>
+		<div class="balance"><AnchorAmount Text=@AnchorTexts.Balance Note=@BalanceNote /></div>
+
+		@if ( _shopping )
+		{
+			<ShopPlate Shop=@_shop OnShip=@SelectShip />
+		}
+		else
+		{
+			<div class="preview-caption">
+				<label class="look">@ShipyardCaption</label>
+				<label class="hint">@Loc.T( "shipyard.hint" )</label>
+			</div>
+		}
+	}
+	else if ( _screen == MenuScreen.Cabin )
+	{
+		<CabinPanel Cabin=@_cabin Stage=@_shipyard Closed=@OpenMain />
+		<div class="balance"><AnchorAmount Text=@AnchorTexts.Balance Note=@BalanceNote /></div>
+	}
+	else if ( _screen == MenuScreen.Records )
+	{
+		<RecordsPanel Closed=@OpenMain />
+		<div class="balance"><AnchorAmount Text=@AnchorTexts.Balance Note=@BalanceNote /></div>
+	}
+	else if ( _screen == MenuScreen.Credits )
+	{
+		<div class="card credits">
+			<label class="heading">@Loc.T( "credits.title" )</label>
+			<div class="credit-list">
+				@foreach ( var section in Credits.Sections )
+				{
+					<div class="credit-section">
+						<label class="section">@Loc.T( section.HeadingToken )</label>
+						@if ( section.Entries.Count == 0 )
+						{
+							<label class="desc">@Loc.T( "credits.none_yet" )</label>
+						}
+
+						@foreach ( var entry in section.Entries )
+						{
+							<div class="credit">
+								<label class="name">@entry.Name</label>
+								<label class="desc">@Loc.T( entry.DetailToken )</label>
+							</div>
+						}
+					</div>
+				}
+			</div>
+			<div class="actions">
+				<button class="menu-button" onclick=@OpenMain onmouseover=@Hover>@Loc.T( "menu.back" )</button>
+			</div>
+		</div>
+	}
+	else
+	{
+		<div class="card setup">
+			<SettingsPanel Closed=@OpenMain />
+		</div>
+	}
+
+	<label class="version">@Loc.T( "menu.version" )</label>
+
+	@if ( _offerTutorial )
+	{
+		<div class="offer-backdrop">
+			<div class="card offer">
+				<label class="heading">@Loc.T( "tutorial.offer.title" )</label>
+				<label class="summary">@Loc.T( "tutorial.offer.text" )</label>
+				<div class="actions">
+					<button class="menu-button @(_keyboard && _offerSkip ? "focused" : "")" onclick=@SkipTutorial onmouseover=@Hover>@Loc.T( "tutorial.skip" )</button>
+					<button class="menu-button primary @(_keyboard && !_offerSkip ? "focused" : "")" onclick=@StartTutorial onmouseover=@Hover>@Loc.T( "tutorial.offer.play" )</button>
+				</div>
+			</div>
+		</div>
+	}
+</root>
+
+@code
+{
+	private enum MenuScreen
+	{
+		Main,
+		Setup,
+		Settings,
+		Online,
+		Records,
+		Credits,
+		Shipyard,
+		Cabin,
+	}
+
+	private static readonly AiDifficulty[] Difficulties = { AiDifficulty.Easy, AiDifficulty.Normal, AiDifficulty.Hard };
+
+	private MenuScreen _screen;
+	private MatchSetup _lobbySetup; // the lobby's setup the choices below stand for
+	private bool _friendsOnly;
+	private bool _refreshing;
+	private IReadOnlyList<LobbyEntry> _lobbies = Array.Empty<LobbyEntry>();
+	private IReadOnlyList<SetupChoice> _pairs = Array.Empty<SetupChoice>();
+	private string _ruleId;
+	private string _mapId;
+	private AiDifficulty _difficulty = AiDifficulty.Normal;
+	private string _timeId = MatchConditions.MapDefault;
+	private string _weatherId = MatchConditions.MapDefault;
+	private IReadOnlyList<string> _times = ContentCatalog.TimeOrder;
+	private IReadOnlyList<string> _weathers = ContentCatalog.WeatherOrder;
+	private SetupPreview _preview;
+	private ShipyardPreview _shipyard;
+	private readonly ShopState _shop = new(); // also holds the ship on show in both tabs of the Shipyard
+	private bool _shopping; // the Shipyard's shop tab is open
+	private readonly CabinState _cabin = new();
+	private const int RevealFrames = 4;
+	private int _reveal; // frames until the selected entry is laid out and can be scrolled into view
+
+	// Setup rows (ids are also the keyboard order); the buttons follow them.
+	private const int RowRules = 0;
+	private const int RowMap = 1;
+	private const int RowDifficulty = 2;
+	private const int RowTime = 3;
+	private const int RowWeather = 4;
+	private const int RowBack = 5;
+	private const int RowStart = 6;
+	private const int RowTutorial = 7; // the card at the top right, for new players
+
+	private bool _offerTutorial; // the question before the first Fleet Orders match is open
+	private bool _offerSkip; // its keyboard focus
+
+	private const string TutorialRule = "tutorial"; // last in the list of rule sets, but not one: it starts the guided match
+	private const int NewPlayerMatches = 2;
+
+	private static readonly string TutorialMap = TutorialGuide.Setup( 0 ).MapId;
+
+	private bool IsTutorial => _ruleId == TutorialRule;
+
+	private static bool ShowTutorialCard => ProgressStore.Current.MatchesPlayed < NewPlayerMatches && !AnchorLedger.IsUnlocked( Achievements.TutorialId );
+
+	/// <summary>What finishing the tutorial pays.</summary>
+	private static int? TutorialReward => Achievements.All.FirstOrDefault( a => a.Id == Achievements.TutorialId )?.Anchors;
+
+	private int _openRow = -1; // the dropdown whose list is showing
+	private int _highlight = -1; // option under the keyboard or the pointer in that list
+	private int _navRow = RowRules; // keyboard focus on the setup screen
+	private bool _keyboard; // the focus ring shows once a key is used, and hides on a click
+
+	/// <summary>One dropdown of the setup: its option ids, their display names and the chosen index.</summary>
+	public sealed record SetupRow( int Id, string LabelToken, IReadOnlyList<string> Values, IReadOnlyList<string> Labels, int Selected, Action<string> Select, IReadOnlyList<string> Hints = null );
+
+	/// <summary>Screen name, for verification: Main, Setup, Settings, Online, Records, Credits, Shipyard or Cabin.</summary>
+	public string ScreenName => _screen.ToString();
+
+	/// <summary>Rule sets that have at least one playable map, in menu order.</summary>
+	private IEnumerable<SetupChoice> RuleChoices => _pairs.DistinctBy( p => p.RuleId );
+
+	/// <summary>Maps playable with the selected rule set, in menu order.</summary>
+	private IEnumerable<SetupChoice> MapChoices => _pairs.Where( p => p.RuleId == _ruleId );
+
+	/// <summary>Time-of-day choices: every preset, random.</summary>
+	private IEnumerable<string> TimeChoices => _times.Append( MatchConditions.Random );
+
+	/// <summary>Weather choices: every preset, random.</summary>
+	private IEnumerable<string> WeatherChoices => _weathers.Append( MatchConditions.Random );
+
+	private static string TimeToken( string id ) => id == MatchConditions.Random ? "menu.cond.random" : $"menu.time.{id}";
+
+	/// <summary>The name of a weather on the chosen map: between icebergs the rain is snow.</summary>
+	private string NameOfWeather( string id ) => ContentCatalog.FindMap( _mapId )?.IslandStyle != IslandStyle.Ice ? $"menu.weather.{id}" : id switch
+	{
+		"rain" => "menu.weather.snow",
+		"storm" => "menu.weather.snowstorm",
+		_ => $"menu.weather.{id}",
+	};
+
+	private string WeatherToken( string id ) => id == MatchConditions.Random ? "menu.cond.random" : NameOfWeather( id );
+
+	private List<SetupRow> SetupRows()
+	{
+		var rules = RuleChoices.ToList();
+		var maps = MapChoices.ToList();
+		var times = TimeChoices.ToList();
+		var weathers = WeatherChoices.ToList();
+		if ( LobbySetup is null )
+		{
+			rules.Add( new SetupChoice( TutorialRule, "rules.tutorial.name", TutorialMap, "" ) );
+		}
+
+		var map = _mapId is null ? null : ContentCatalog.FindMap( _mapId );
+		var all = new List<SetupRow>
+		{
+			new( RowRules, "menu.setup.rules", rules.Select( r => r.RuleId ).ToList(), rules.Select( r => Name( r.RuleToken ) ).ToList(),
+				rules.FindIndex( r => r.RuleId == _ruleId ), SelectRule, rules.Select( r => Loc.T( $"rules.{r.RuleId}.desc" ) ).ToList() ),
+			new( RowMap, "menu.setup.map", maps.Select( m => m.MapId ).ToList(), maps.Select( m => Name( m.MapToken ) ).ToList(),
+				maps.FindIndex( m => m.MapId == _mapId ), SelectMap ),
+			new( RowDifficulty, "menu.setup.difficulty", Difficulties.Select( d => d.ToString() ).ToList(), Difficulties.Select( d => Name( DifficultyToken( d ) ) ).ToList(),
+				Array.IndexOf( Difficulties, _difficulty ), v => SelectDifficulty( Enum.Parse<AiDifficulty>( v ) ) ),
+			new( RowTime, "menu.setup.time_of_day", times, times.Select( id => Name( TimeToken( id ) ) ).ToList(),
+				IndexOfCondition( times, _timeId, map?.DefaultTimeOfDay ), SelectTime ),
+			new( RowWeather, "menu.setup.weather", weathers, weathers.Select( id => Name( WeatherToken( id ) ) ).ToList(),
+				IndexOfCondition( weathers, _weatherId, map?.DefaultWeather ), SelectWeather ),
+		};
+		return IsTutorial ? all.Take( 1 ).ToList() : all; // the guided match brings its own map, opponent and conditions
+	}
+
+	/// <summary>The chosen condition. Until the player picks one it is the map's own, and changes with the map.</summary>
+	private static int IndexOfCondition( List<string> ids, string chosen, string mapDefault ) =>
+		Math.Max( 0, ids.IndexOf( chosen == MatchConditions.MapDefault ? mapDefault : chosen ) );
+
+	/// <summary>The setup of the lobby this player is in, or null.</summary>
+	private static MatchSetup LobbySetup => OnlineLobby.Room?.Setup;
+
+	private IReadOnlyList<SetupRow> LobbyRows => SetupRows().Where( r => r.Id != RowDifficulty ).ToList();
+
+	/// <summary>In a lobby the choices always show the room's setup: the host's own after a match, the host's changes on the guest.</summary>
+	private bool _lobbyMenuOpen;
+	private LobbyMenu _lobbyMenu;
+
+	private void CloseLobbyMenu()
+	{
+		_lobbyMenuOpen = false;
+	}
+
+	private void FollowLobby()
+	{
+		if ( LobbySetup is not { } setup )
+		{
+			_lobbySetup = null;
+			return;
+		}
+
+		_screen = MenuScreen.Online;
+		if ( ReferenceEquals( setup, _lobbySetup ) )
+		{
+			return;
+		}
+
+		_lobbySetup = setup;
+		Choose( setup );
+	}
+
+	private void Choose( MatchSetup setup )
+	{
+		_ruleId = setup.RuleSetId;
+		_mapId = setup.MapId;
+		_timeId = setup.Conditions.TimeOfDayId;
+		_weatherId = setup.Conditions.WeatherId;
+	}
+
+	private MatchSetup ChosenOnline => new()
+	{
+		RuleSetId = _ruleId,
+		MapId = _mapId,
+		Conditions = new MatchConditions { TimeOfDayId = _timeId, WeatherId = _weatherId },
+		Seed = 1, // drawn when the match starts
+	};
+
+	/// <summary>What the preview shows right now: the map and the resolved time of day and weather (a Random choice cycles).</summary>
+	private string PreviewCaption
+	{
+		get
+		{
+			var map = MapChoices.FirstOrDefault( m => m.MapId == _mapId );
+			var look = _preview?.Conditions;
+			if ( map is null || look?.TimeOfDay is null || look.Weather is null )
+			{
+				return null;
+			}
+
+			return $"{Name( map.MapToken )} · {Name( $"menu.time.{look.TimeOfDay.Id}" )} · {Name( NameOfWeather( look.Weather.Id ) )}";
+		}
+	}
+
+	private string Summary
+	{
+		get
+		{
+			if ( IsTutorial )
+			{
+				return Loc.T( "rules.tutorial.desc" );
+			}
+
+			var rules = RuleChoices.FirstOrDefault( r => r.RuleId == _ruleId );
+			var map = MapChoices.FirstOrDefault( m => m.MapId == _mapId );
+			if ( rules is null || map is null )
+			{
+				return "";
+			}
+
+			return Loc.T( "menu.setup.summary", ("Rules", Name( rules.RuleToken )), ("Map", Name( map.MapToken )), ("Difficulty", Name( DifficultyToken( _difficulty ) )) );
+		}
+	}
+
+	protected override void OnStart()
+	{
+		_ = SettingsStore.Current; // loads the saved settings (volumes, UI scale) before anything plays
+		Loc.ReloadInEditor();
+		AudioMixers.Ensure();
+		if ( Sandbox.Game.IsEditor )
+		{
+			ContentCatalog.Rescan(); // assets may have been added since the last play
+		}
+
+		LoadPairs();
+		if ( OnlineLobby.Room is not null || OnlineLobby.InLobby || OnlineLobby.ErrorToken is not null )
+		{
+			_screen = MenuScreen.Online; // a guest lands here when the host's lobby is joined, and a failed match brings its message here
+		}
+	}
+
+	protected override void OnUpdate()
+	{
+		SettingsStore.ApplyUiScale( this );
+		FollowLobby();
+		AnchorLedger.Tick();
+		UpdatePreview();
+		ReadLobbyEscape();
+		if ( Input.EscapePressed && (_openRow >= 0 || _screen is MenuScreen.Setup or MenuScreen.Shipyard or MenuScreen.Cabin) )
+		{
+			Input.EscapePressed = false; // Esc goes back here (read below), so the s&box menu must not open on top
+		}
+
+		if ( _screen == MenuScreen.Setup )
+		{
+			ReadSetupKeys();
+		}
+		else if ( _screen == MenuScreen.Shipyard )
+		{
+			ReadShipyardKeys();
+		}
+		else if ( _screen == MenuScreen.Cabin )
+		{
+			if ( _cabin.Update( _shipyard ) )
+			{
+				OpenMain();
+			}
+		}
+		else if ( _openRow >= 0 && (LobbySetup is null || OnlineLobby.Room.SecondsLeft is not null || Input.Keyboard.Pressed( "escape" )) )
+		{
+			CloseList();
+		}
+	}
+
+	/// <summary>In the lobby Esc closes an open list first, then opens and closes the lobby's own menu, like in a battle.</summary>
+	private void ReadLobbyEscape()
+	{
+		if ( LobbySetup is null )
+		{
+			_lobbyMenuOpen = false;
+			return;
+		}
+
+		if ( !Input.EscapePressed || _openRow >= 0 )
+		{
+			return;
+		}
+
+		Input.EscapePressed = false;
+		if ( _lobbyMenuOpen && _lobbyMenu.IsValid() )
+		{
+			_lobbyMenu.Escape();
+			return;
+		}
+
+		Click();
+		_lobbyMenuOpen = true;
+	}
+
+	private void UpdatePreview()
+	{
+		_preview = _preview.IsValid() ? _preview : Scene.GetAllComponents<SetupPreview>().FirstOrDefault();
+		if ( _preview is null )
+		{
+			return;
+		}
+
+		var lobby = _screen == MenuScreen.Online && LobbySetup is not null;
+		if ( (_screen == MenuScreen.Setup || lobby) && _mapId is not null )
+		{
+			_preview.Centred = lobby;
+			_preview.Show( _mapId, IsTutorial ? MatchConditions.MapDefault : _timeId, IsTutorial ? MatchConditions.MapDefault : _weatherId );
+		}
+		else if ( _preview.Showing )
+		{
+			_preview.Hide();
+		}
+
+		_shipyard = _shipyard.IsValid() ? _shipyard : Scene.GetAllComponents<ShipyardPreview>().FirstOrDefault();
+		if ( _shipyard is null )
+		{
+			return;
+		}
+
+		if ( _screen is MenuScreen.Shipyard or MenuScreen.Cabin )
+		{
+			var sidebar = Panel?.Descendants.FirstOrDefault( p => p.HasClass( "sidebar" ) );
+			if ( sidebar?.Box.Rect.Right is > 0f and var right ) // not laid out yet in its first frame: keep the last width, or the view jumps
+			{
+				_shipyard.SidebarShare = Math.Clamp( right / MathF.Max( 1f, Screen.Width ), 0f, 0.6f );
+			}
+
+			var inCabin = _screen == MenuScreen.Cabin;
+			_shipyard.Show( inCabin ? CabinState.ShipId : _shop.ShipId, inCabin ? Camouflages.Of( Shipyard.Paint, CabinState.ShipId ) : _shopping ? _shop.Preview : Worn );
+		}
+		else if ( _shipyard.Showing )
+		{
+			_shipyard.Hide();
+			_cabin.Close( _shipyard );
+		}
+	}
+
+	protected override int BuildHash()
+	{
+		var online = HashCode.Combine( _friendsOnly, _refreshing, _lobbies, OnlineLobby.IsJoining, HashCode.Combine( OnlineLobby.IsGuest, _lobbyMenuOpen ), LobbySetup, OnlineLobby.Room?.SecondsLeft is null, OnlineLobby.ErrorToken );
+		var yard = HashCode.Combine( _shop.Hash, _shopping, _shipyard );
+		var nav = HashCode.Combine( _openRow, _highlight, _navRow, _keyboard, PreviewCaption, _offerTutorial, _offerSkip );
+		var anchors = HashCode.Combine( AnchorLedger.Version, AnchorLedger.Status, ProgressStore.Current, _screen is MenuScreen.Main ? AnchorTexts.UntilNext : null, AnchorLedger.Today, Minimized, SettingsStore.LargeUiCss );
+		return HashCode.Combine( _screen, _ruleId, _mapId, _difficulty, HashCode.Combine( _pairs.Count, anchors ), Loc.LanguageCode, HashCode.Combine( _timeId, _weatherId, nav, yard ), online );
+	}
+
+	private static string Name( string token ) => Loc.T( token );
+
+	private static string DifficultyToken( AiDifficulty d ) => $"menu.difficulty.{d.ToString().ToLowerInvariant()}";
+
+	private void LoadPairs()
+	{
+		var times = ContentCatalog.TimesOfDay().Select( t => t.Id ).ToList();
+		var weathers = ContentCatalog.Weathers().Select( w => w.Id ).ToList();
+		_times = times.Count > 0 ? times : ContentCatalog.TimeOrder;
+		_weathers = weathers.Count > 0 ? weathers : ContentCatalog.WeatherOrder;
+
+		_pairs = ContentCatalog.PlayablePairs()
+			.Select( p => new SetupChoice( p.Rules.Id, p.Rules.NameToken, p.Map.Id, p.Map.NameToken ) )
+			.ToList();
+		if ( _pairs.Count == 0 )
+		{
+			Log.Warning( "No playable content in the data assets (not loaded?); the play setup offers the Core presets instead" );
+			_pairs = SetupChoices.FromPresets();
+		}
+
+		var first = SetupChoices.Preselected( _pairs );
+		_ruleId = first?.RuleId;
+		_mapId = first?.MapId;
+	}
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Click() => UiSounds.Click();
+
+	private void Deny() => UiSounds.Deny();
+
+	private static bool Minimized => SettingsStore.Current.ChallengesMinimized;
+
+	private static string RefreshTip => Loc.T( AnchorLedger.HasRefreshed ? "challenges.refresh.used" : AnchorLedger.CanRefresh ? "challenges.refresh" : "challenges.refresh.none" );
+
+	private void RefreshChallenges()
+	{
+		if ( AnchorLedger.RefreshChallenges() )
+		{
+			Click();
+		}
+		else
+		{
+			Deny();
+		}
+	}
+
+	private void ToggleChallenges()
+	{
+		Click();
+		SettingsStore.Current.ChallengesMinimized = !Minimized;
+		SettingsStore.Commit();
+	}
+
+	private void OpenMain()
+	{
+		Click();
+		OnlineLobby.ClearError();
+		CloseList();
+		_shop.Cancel();
+		_screen = MenuScreen.Main;
+	}
+
+	private void OpenSetup()
+	{
+		Click();
+		if ( _pairs.Count == 0 )
+		{
+			LoadPairs();
+		}
+
+		CloseList();
+		_navRow = RowRules;
+		_keyboard = false;
+		_offerTutorial = false;
+		_screen = MenuScreen.Setup;
+	}
+
+	private void OpenOnline()
+	{
+		Click();
+		if ( _pairs.Count == 0 )
+		{
+			LoadPairs();
+		}
+
+		CloseList();
+		if ( IsTutorial )
+		{
+			LoadPairs(); // back to the preselected rules: a lobby can't play it
+		}
+
+		_screen = MenuScreen.Online;
+		_ = RefreshLobbies();
+	}
+
+	private void SetPrivacy( bool friendsOnly )
+	{
+		Click();
+		_friendsOnly = friendsOnly;
+	}
+
+	/// <summary>What the ship on show wears.</summary>
+	private ShipPaint Worn => Camouflages.Of( Shipyard.Paint, _shop.ShipId );
+
+	/// <summary>The camouflages the ship on show can wear: the free ones and what was bought.</summary>
+	private List<string> WearableCamos => Camouflages.All.Where( c => c.Fits( _shop.ShipId ) && (ShopCatalogue.Find( c.Id ) is null || Shipyard.Owns( c.Id )) ).Select( c => c.Id ).ToList();
+
+	/// <summary>The colours its camouflage comes in, without those that were not bought.</summary>
+	private List<string> WearableColours => Camouflages.Find( Worn.Camo ).Colours.Where( c => ShopCatalogue.Needed( Worn.Camo, c ).All( i => Shipyard.Owns( i.Id ) ) ).ToList();
+
+	private void OpenShipyard()
+	{
+		Click();
+		_shopping = false;
+		_reveal = RevealFrames;
+		_screen = MenuScreen.Shipyard;
+	}
+
+	private void OpenShop()
+	{
+		Click();
+		_shopping = true;
+		_reveal = RevealFrames;
+		_screen = MenuScreen.Shipyard;
+	}
+
+	private void OpenCabin()
+	{
+		Click();
+		_cabin.Open();
+		_screen = MenuScreen.Cabin;
+	}
+
+	private void ShowTab( bool shop )
+	{
+		Click();
+		_shop.Cancel();
+		_shopping = shop;
+		_reveal = RevealFrames;
+	}
+
+	private void SelectItem( ShopItem item )
+	{
+		Click();
+		_shop.Select( item );
+	}
+
+	private void SelectShip( string id )
+	{
+		Click();
+		_shop.SelectShip( id );
+	}
+
+	private void SelectPaint( ShipPaint paint )
+	{
+		Click();
+		Shipyard.Paint = Camouflages.With( Shipyard.Paint, _shop.ShipId, paint );
+	}
+
+	private string ShipyardCaption => $"{Name( $"ship.{_shop.ShipId}.name" )} · {Name( Camouflages.NameToken( Worn.Camo ) )} · {Name( Camouflages.ColourToken( Worn.Colour ) )}";
+
+	private void LookAtShip( bool battle )
+	{
+		Click();
+		if ( battle )
+		{
+			_shipyard?.BattleView();
+		}
+		else
+		{
+			_shipyard?.ResetView();
+		}
+	}
+
+	private void ReadShipyardKeys()
+	{
+		var (dx, dy) = KeyboardNav.ArrowStep();
+		if ( dy != 0 )
+		{
+			SelectShip( Step( Camouflages.ShipClasses, _shop.ShipId, dy ) );
+		}
+		else if ( dx != 0 && _shopping )
+		{
+			SelectItem( ShopCatalogue.Find( Step( _shop.Reachable.Select( i => i.Id ).ToList(), _shop.Selected.Id, dx ) ) );
+			_reveal = RevealFrames;
+		}
+		else if ( dx != 0 )
+		{
+			SelectPaint( Camouflages.Fit( _shop.ShipId, Worn with { Camo = Step( WearableCamos, Worn.Camo, dx ) } ) );
+			_reveal = RevealFrames;
+		}
+		else if ( Input.Keyboard.Pressed( "r" ) )
+		{
+			LookAtShip( false );
+		}
+		else if ( Input.Keyboard.Pressed( "escape" ) && _shop.Asking )
+		{
+			Click();
+			_shop.Cancel();
+		}
+		else if ( Input.Keyboard.Pressed( "escape" ) )
+		{
+			OpenMain();
+		}
+
+		if ( _reveal > 0 && --_reveal == 0 )
+		{
+			ScrollList.Reveal( Panel?.Descendants.FirstOrDefault( p => p.HasClass( _shopping ? "items" : "camos" ) ), _shopping ? 40f : 0f );
+		}
+
+		var turn = (Input.Keyboard.Down( "q" ) ? 1f : 0f) - (Input.Keyboard.Down( "e" ) ? 1f : 0f);
+		if ( turn != 0f )
+		{
+			_shipyard?.Turn( turn * 90f * Time.Delta, 0f );
+		}
+	}
+
+	/// <summary>The entry <paramref name="delta"/> places on, wrapping round.</summary>
+	private static string Step( IReadOnlyList<string> ids, string current, int delta ) => ids[(ids.ToList().IndexOf( current ) + delta + ids.Count) % ids.Count];
+
+	private static string LobbyRow( LobbyEntry e ) => Loc.T( "online.list.row", ("Rules", Name( $"rules.{e.RuleSetId}.name" )), ("Map", Name( $"map.{e.MapId}.name" )),
+		("Members", e.Members), ("Max", e.MaxMembers) );
+
+	private async Task RefreshLobbies()
+	{
+		if ( _refreshing )
+		{
+			return;
+		}
+
+		_refreshing = true;
+		try
+		{
+			_lobbies = await OnlineLobby.QueryAsync();
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"Lobby query failed: {e.Message}" );
+		}
+		finally
+		{
+			_refreshing = false;
+		}
+	}
+
+	private void HostLobby()
+	{
+		if ( _ruleId is null || _mapId is null )
+		{
+			Deny();
+			return;
+		}
+
+		Click();
+		OnlineLobby.Directives = OnlineDebug.FromConVars();
+		if ( OnlineLobby.LastSetup is { } last )
+		{
+			Choose( last );
+		}
+
+		CloseList();
+		OnlineLobby.Host( ChosenOnline, _friendsOnly );
+	}
+
+	private void JoinLobby( LobbyEntry entry )
+	{
+		Click();
+		OnlineLobby.Join( entry );
+	}
+
+	private void LeaveLobby()
+	{
+		Click();
+		OnlineLobby.Leave();
+		OnlineLobby.ClearError();
+	}
+
+	private void OpenRecords()
+	{
+		Click();
+		_screen = MenuScreen.Records;
+	}
+
+	private static string BalanceNote => AnchorLedger.Status switch
+	{
+		LedgerStatus.Offline => Loc.T( "anchors.offline" ),
+		LedgerStatus.NotUploaded => Loc.T( "anchors.not_uploaded" ),
+		_ => null,
+	};
+
+	private void OpenSettings()
+	{
+		Click();
+		_screen = MenuScreen.Settings;
+	}
+
+	private void OpenCredits()
+	{
+		Click();
+		_screen = MenuScreen.Credits;
+	}
+
+	private void Quit()
+	{
+		Click();
+		Sandbox.Game.Close();
+	}
+
+	private void SelectRule( string id )
+	{
+		Click();
+		_ruleId = id;
+		if ( IsTutorial )
+		{
+			_mapId = TutorialMap;
+			return;
+		}
+
+		if ( !_pairs.Any( p => p.RuleId == id && p.MapId == _mapId ) )
+		{
+			_mapId = MapChoices.FirstOrDefault()?.MapId;
+		}
+	}
+
+	private void SelectMap( string id )
+	{
+		Click();
+		_mapId = id;
+	}
+
+	private void SelectTime( string id )
+	{
+		Click();
+		_timeId = id;
+	}
+
+	private void SelectWeather( string id )
+	{
+		Click();
+		_weatherId = id;
+	}
+
+	private void SelectDifficulty( AiDifficulty d )
+	{
+		Click();
+		_difficulty = d;
+	}
+
+	private void ToggleRow( int id )
+	{
+		_keyboard = false;
+		_navRow = id;
+		if ( _openRow == id )
+		{
+			CloseList();
+			return;
+		}
+
+		OpenList( id );
+	}
+
+	private void OpenList( int id )
+	{
+		Click();
+		_openRow = id;
+		_highlight = Math.Max( 0, SetupRows().FirstOrDefault( r => r.Id == id )?.Selected ?? 0 );
+	}
+
+	private void HoverOption( int index )
+	{
+		if ( _highlight != index )
+		{
+			_highlight = index;
+			Hover();
+		}
+	}
+
+	private void CloseList()
+	{
+		_openRow = -1;
+		_highlight = -1;
+	}
+
+	private void PickOption( int id, int index )
+	{
+		var row = SetupRows().FirstOrDefault( r => r.Id == id );
+		CloseList();
+		if ( row is not null && index >= 0 && index < row.Values.Count )
+		{
+			row.Select( row.Values[index] ); // clicks
+			if ( LobbySetup is not null && !OnlineLobby.ChangeSetup( ChosenOnline ) )
+			{
+				_lobbySetup = null; // refused: show the room's setup again
+			}
+		}
+	}
+
+	/// <summary>Keys the setup screen understands (<see cref="Press"/> takes their names).</summary>
+	private enum NavKey
+	{
+		Up,
+		Down,
+		Left,
+		Right,
+		Confirm,
+		Back,
+	}
+
+	private void ReadSetupKeys()
+	{
+		var (dx, dy) = KeyboardNav.ArrowStep();
+		if ( dy != 0 )
+		{
+			Navigate( dy < 0 ? NavKey.Up : NavKey.Down );
+		}
+		else if ( dx != 0 )
+		{
+			Navigate( dx < 0 ? NavKey.Left : NavKey.Right );
+		}
+		else if ( Input.Keyboard.Pressed( "tab" ) )
+		{
+			Navigate( NavKey.Down );
+		}
+		else if ( Input.Keyboard.Pressed( "enter" ) || Input.Keyboard.Pressed( "space" ) )
+		{
+			Navigate( NavKey.Confirm );
+		}
+		else if ( Input.Keyboard.Pressed( "escape" ) )
+		{
+			Navigate( NavKey.Back );
+		}
+	}
+
+	/// <summary>
+	/// Setup keyboard navigation. Closed: up/down move between the dropdowns and the buttons, left/right step the focused
+	/// dropdown's value (or switch button), Enter opens the list or presses the button, Escape goes back. Open: up/down move the
+	/// highlight, Enter takes it, Escape closes the list.
+	/// </summary>
+	private void Navigate( NavKey key )
+	{
+		var wasKeyboard = _keyboard;
+		_keyboard = true;
+		if ( _offerTutorial )
+		{
+			switch ( key )
+			{
+				case NavKey.Left or NavKey.Right:
+					_offerSkip = key == NavKey.Left;
+					Hover();
+					break;
+				case NavKey.Confirm when _offerSkip:
+					SkipTutorial();
+					break;
+				case NavKey.Confirm:
+					StartTutorial();
+					break;
+				case NavKey.Back:
+					Click();
+					_offerTutorial = false;
+					break;
+			}
+
+			return;
+		}
+
+		var rows = SetupRows();
+		if ( _openRow >= 0 )
+		{
+			var open = rows.FirstOrDefault( r => r.Id == _openRow );
+			var count = open?.Values.Count ?? 0;
+			switch ( key )
+			{
+				case NavKey.Up or NavKey.Down when count > 0:
+					_highlight = (Math.Max( _highlight, 0 ) + (key == NavKey.Down ? 1 : count - 1)) % count;
+					Hover();
+					break;
+				case NavKey.Confirm:
+					PickOption( _openRow, _highlight );
+					break;
+				case NavKey.Back:
+					Click();
+					CloseList();
+					break;
+			}
+
+			return;
+		}
+
+		if ( !wasKeyboard && key is NavKey.Up or NavKey.Down )
+		{
+			Hover(); // the first arrow press only shows where the focus is
+			return;
+		}
+
+		switch ( key )
+		{
+			case NavKey.Up:
+				_navRow = _navRow >= RowBack ? rows[^1].Id : Math.Max( RowRules, _navRow - 1 );
+				Hover();
+				break;
+			case NavKey.Down:
+				_navRow = _navRow >= rows[^1].Id ? RowStart : _navRow + 1;
+				Hover();
+				break;
+			case NavKey.Left or NavKey.Right when _navRow >= RowBack:
+				_navRow = Math.Clamp( _navRow + (key == NavKey.Left ? -1 : 1), RowBack, ShowTutorialCard ? RowTutorial : RowStart );
+				Hover();
+				break;
+			case NavKey.Left or NavKey.Right:
+				Step( rows.FirstOrDefault( r => r.Id == _navRow ), key == NavKey.Right ? 1 : -1 );
+				break;
+			case NavKey.Confirm when _navRow == RowBack:
+				OpenMain();
+				break;
+			case NavKey.Confirm when _navRow == RowTutorial:
+				StartTutorial();
+				break;
+			case NavKey.Confirm when _navRow == RowStart:
+				StartMatch();
+				break;
+			case NavKey.Confirm:
+				OpenList( _navRow );
+				break;
+			case NavKey.Back:
+				OpenMain();
+				break;
+		}
+	}
+
+	private void Step( SetupRow row, int delta )
+	{
+		if ( row is null || row.Values.Count == 0 )
+		{
+			return;
+		}
+
+		var next = Math.Clamp( row.Selected + delta, 0, row.Values.Count - 1 );
+		if ( next == row.Selected )
+		{
+			Deny();
+			return;
+		}
+
+		row.Select( row.Values[next] );
+	}
+
+	/// <summary>Verification hook: a setup key by name (up, down, left, right, enter, escape), as if pressed.</summary>
+	public void Press( string key ) => Navigate( key.ToLowerInvariant() switch
+	{
+		"up" => NavKey.Up,
+		"down" => NavKey.Down,
+		"left" => NavKey.Left,
+		"right" => NavKey.Right,
+		"escape" => NavKey.Back,
+		_ => NavKey.Confirm,
+	} );
+
+	/// <summary>Verification hook: which setup dropdown is open (-1 none) and where the keyboard focus is.</summary>
+	public (int Open, int Highlight, int Focus) NavState => (_openRow, _highlight, _navRow);
+
+	/// <summary>Verification hook: the setup's current choices as ids.</summary>
+	public string Choices => $"{_ruleId}/{_mapId}/{_difficulty}/{_timeId}/{_weatherId}";
+
+	/// <summary>Launches the battle with the current choices (also used by verification scripts). The first time with Fleet Orders it offers the tutorial instead.</summary>
+	public void StartMatch()
+	{
+		if ( _ruleId is null || _mapId is null )
+		{
+			Deny();
+			return;
+		}
+
+		if ( IsTutorial )
+		{
+			StartTutorial();
+			return;
+		}
+
+		Click();
+		if ( _ruleId == "fleet_orders" && !ProgressStore.HasSeen( Hints.FleetOrdersTutorial ) )
+		{
+			_offerTutorial = true;
+			_offerSkip = false;
+			return;
+		}
+
+		LaunchMatch();
+	}
+
+	private void StartTutorial()
+	{
+		Click();
+		MatchLaunch.Start( TutorialGuide.Setup( (ulong)Random.Shared.Next( 1, int.MaxValue ) ) );
+	}
+
+	/// <summary>Never asks again, and starts the match the player has set up.</summary>
+	private void SkipTutorial()
+	{
+		Click();
+		ProgressStore.MarkSeen( Hints.FleetOrdersTutorial );
+		_offerTutorial = false;
+		LaunchMatch();
+	}
+
+	private void LaunchMatch()
+	{
+		MatchLaunch.Start( new MatchSetup
+		{
+			RuleSetId = _ruleId,
+			MapId = _mapId,
+			Difficulty = _difficulty,
+			Conditions = new MatchConditions { TimeOfDayId = _timeId, WeatherId = _weatherId },
+			Seed = (ulong)Random.Shared.Next( 1, int.MaxValue ),
+		} );
+	}
+
+	/// <summary>Verification hook: opens the setup screen and picks a rule set, map and difficulty.</summary>
+	public void Choose( string ruleId, string mapId, AiDifficulty difficulty )
+	{
+		OpenSetup();
+		SelectRule( ruleId );
+		SelectMap( mapId );
+		SelectDifficulty( difficulty );
+	}
+
+	/// <summary>Verification hook: picks the conditions (preset ids, "map" or "random").</summary>
+	public void ChooseConditions( string timeOfDay, string weather )
+	{
+		_timeId = timeOfDay;
+		_weatherId = weather;
+	}
+
+	/// <summary>Verification hook: shows the screen by name (Main, Setup, Settings, Online, Records, Credits, Shipyard, Cabin).</summary>
+	public void Show( string screen ) => _screen = Enum.Parse<MenuScreen>( screen, true );
+
+	/// <summary>Verification hook: opens the Cabin.</summary>
+	public CabinState ShowCabin()
+	{
+		OpenCabin();
+		return _cabin;
+	}
+
+	/// <summary>Verification hook: opens the Shipyard's shop tab.</summary>
+	public ShopState ShowShop()
+	{
+		OpenShop();
+		return _shop;
+	}
+}

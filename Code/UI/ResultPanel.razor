@@ -1,0 +1,242 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Flags;
+@using Schiffe.Core.Match;
+@using Schiffe.Core.Online;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* Result screen (GDD §6.3): winner, accuracy, shots, longest hit streak, turns, newly unlocked achievements and daily challenges with their anchors (§12); Rematch (online: Back to lobby) and Back to menu. *@
+<root class="result @(Won ? "won" : "lost") @UiPalette.Css @SettingsStore.LargeUiCss">
+	<div class="bar">
+		<div class="headline">
+			<label class="verdict">@Loc.T( Won ? "battle.result.victory" : "battle.result.defeat" )</label>
+			<label class="reason">@ReasonText</label>
+			<div class="winner">
+				<FlagImage Design=@WinnerFlag />
+				<div class="who">
+					<label class="player">@WinnerName</label>
+					@if ( WinnerTitle.Length > 0 )
+					{
+						<TitleLine TitleId=@WinnerTitle />
+					}
+				</div>
+			</div>
+			@if ( Online is { } online )
+			{
+				<label class="verify @(online.Verified ? "ok" : "bad")">@VerifyText</label>
+				@if ( online.VerdictDisagrees )
+				{
+					<label class="verify bad">@Loc.T( "battle.online.mismatch" )</label>
+				}
+			}
+
+			<div class="actions">
+				@if ( Online is not null )
+				{
+					<div class="button primary @(LobbyReady ? "" : "disabled")" onclick=@BackToLobby>@Loc.T( LobbyOpen ? "battle.online.lobby" : "battle.online.lobby.closed" )</div>
+				}
+				else
+				{
+					<div class="button primary" onclick=@Rematch>@Loc.T( "battle.result.rematch" )</div>
+				}
+				<div class="button" onclick=@BackToMenu>@Loc.T( "battle.result.menu" )</div>
+			</div>
+		</div>
+
+		@if ( Stats is { } stats )
+		{
+			<div class="rule"></div>
+			<div class="report">
+				<div class="line head">
+					<label class="heading">@Loc.T( "battle.result.report" )</label>
+					<label class="side you">@Loc.T( "battle.result.you" )</label>
+					<label class="side">@Loc.T( "battle.result.enemy" )</label>
+				</div>
+				@foreach ( var (token, you, enemy) in Lines( stats ) )
+				{
+					<div class="line">
+						<label class="name">@Loc.T( token )</label>
+						<label class="val you">@you</label>
+						<label class="val">@enemy</label>
+					</div>
+				}
+			</div>
+		}
+
+		@if ( Earned is { Count: > 0 } earned )
+		{
+			<div class="rule"></div>
+			<div class="earned">
+				<label class="heading">@Loc.T( "battle.result.earned" )</label>
+				<div class="columns">
+					@foreach ( var column in earned.Chunk( RewardsPerColumn ) )
+					{
+						<div class="column">
+							@foreach ( var r in column )
+							{
+								<div class="reward @(r.Done ? "" : "open")" tooltip=@r.Tip>
+									<i class="kind">@r.Icon</i>
+									<div class="what">
+										<div class="first">
+											<label class="name">@r.Name</label>
+											@if ( r.Done )
+											{
+												<AnchorAmount Text=@r.Amount />
+											}
+											else
+											{
+												<label class="count">@r.Amount</label>
+											}
+										</div>
+										@if ( r.Brings is not null )
+										{
+											<label class="brings">@Loc.T( "cabin.new", "Rewards", r.Brings )</label>
+										}
+									</div>
+								</div>
+							}
+						</div>
+					}
+				</div>
+				@if ( Payout != PayoutState.None )
+				{
+					<div class="payout @(Payout == PayoutState.Paid ? "" : "pending")">
+						<label class="name">@Loc.T( "anchors.payout.paid" )</label>
+						<AnchorAmount Text=@AnchorTexts.Balance />
+					</div>
+				}
+			</div>
+		}
+	</div>
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	private const int RewardsPerColumn = 4; // a first match can finish many at once: a second column, or the bar covers the sea
+
+	MatchStats Stats => Director.Stats;
+
+	/// <summary>What the match brought: new achievements, then the daily challenges it moved.</summary>
+	private List<(string Icon, string Name, string Brings, string Amount, bool Done, string Tip)> Earned
+	{
+		get
+		{
+			var list = new List<(string, string, string, string, bool, string)>();
+			if ( Director.Progress is not { } progress )
+			{
+				return list;
+			}
+
+			foreach ( var a in Achievements.All.Where( a => progress.NewlyUnlocked.Contains( a.Id ) ) )
+			{
+				list.Add( ("emoji_events", Loc.T( a.NameToken ), RewardTexts.Short( a.Id ), $"+{a.Anchors}", true, RewardTexts.From( a.Id ) is { } full ? $"{Loc.T( a.DescriptionToken )} {Loc.T( "cabin.new", "Rewards", full )}" : Loc.T( a.DescriptionToken )) );
+			}
+
+			foreach ( var c in progress.Challenges.Where( c => c.Moved ) )
+			{
+				list.Add( (c.NewlyDone ? "task_alt" : "timelapse", AnchorTexts.Challenge( c.Challenge ), null, c.NewlyDone ? $"+{DailyChallenges.Reward}" : AnchorTexts.Progress( c.Challenge, c.After ), c.NewlyDone, Loc.T( "challenges.title" )) );
+			}
+
+			return list;
+		}
+	}
+
+	PayoutState Payout => AnchorLedger.StateOf( Director.Progress );
+
+	OnlineMatchSession Online => Director.Online;
+
+	string Opponent => Online?.OpponentInfo.Name ?? Loc.T( "battle.result.enemy" );
+
+	/// <summary>The lobby this match came from is still there.</summary>
+	bool LobbyOpen => Online is { Aborted: false } o && o.Result is not { Reason: OnlineEndReason.VersionMismatch } && Networking.IsActive && OnlineLobby.Room is not null;
+
+	/// <summary>Leaving now takes nothing from the opponent, who needs our last messages for a verified result.</summary>
+	bool LobbyReady => LobbyOpen && (Director.Net is not { Settled: false } || OnlineLobby.Room.PeerInLobby);
+
+	string VerifyText
+	{
+		get
+		{
+			var o = Online;
+			if ( o.Verified )
+			{
+				return Loc.T( "battle.online.verified" );
+			}
+
+			var you = o.CulpritView == MatchSession.HumanSeat;
+			return o.Result?.Reason switch
+			{
+				OnlineEndReason.Cheating => Loc.T( you ? "battle.online.cheat.you" : "battle.online.cheat.enemy", "name", Opponent ),
+				OnlineEndReason.ProtocolViolation => Loc.T( you ? "battle.online.violation.you" : "battle.online.violation.enemy", "name", Opponent ),
+				OnlineEndReason.Timeout => Loc.T( Won ? "battle.online.timeout.enemy" : "battle.online.timeout.you", "name", Opponent ),
+				OnlineEndReason.Disconnect => Loc.T( Won ? "battle.online.disconnect.enemy" : "battle.online.disconnect.you", "name", Opponent ),
+				_ => Loc.T( "battle.online.unverified" ),
+			};
+		}
+	}
+
+	/// <summary>The winner as an online match knows them, or null for a player against the AI.</summary>
+	PlayerInfo WinnerInfo => Won ? Online?.LocalInfo : Online?.OpponentInfo;
+
+	string WinnerName => WinnerInfo?.Name ?? (Won ? OnlineLobby.LocalName : Loc.T( "battle.result.enemy" ));
+
+	/// <summary>The title worn during the match, like the flag on the ships.</summary>
+	string WinnerTitle => WinnerInfo?.Title ?? (Won ? Loadout.Title : "");
+
+	FlagDesign WinnerFlag => (Won ? Director.Battlefield?.OwnFlag : Director.Battlefield?.EnemyFlag) ?? FlagDesign.Default;
+
+	bool Won => Director.Winner == MatchSession.HumanSeat;
+
+	string ReasonText
+	{
+		get
+		{
+			if ( Online is { Result: { Reason: not OnlineEndReason.Forfeit and not OnlineEndReason.FleetDestroyed } } )
+			{
+				return "";
+			}
+
+			if ( Stats?.Reason == FinishReason.Forfeit )
+			{
+				return Loc.T( Won ? "battle.result.surrender.enemy" : "battle.result.surrender.you" );
+			}
+
+			return Loc.T( Won ? "battle.result.victory.sub" : "battle.result.defeat.sub" );
+		}
+	}
+
+	static string Percent( double v ) => $"{(int)Math.Round( v * 100 )}%";
+
+	IEnumerable<(string Token, string You, string Enemy)> Lines( MatchStats s )
+	{
+		var local = Director.Session.LocalSeat;
+		var you = s.Seat( local );
+		var enemy = s.Seat( 1 - local );
+		yield return ("battle.result.accuracy", Percent( you.Accuracy ), Percent( enemy.Accuracy ));
+		yield return ("battle.result.shots", you.ShotsFired.ToString(), enemy.ShotsFired.ToString());
+		yield return ("battle.result.streak", you.LongestHitStreak.ToString(), enemy.LongestHitStreak.ToString());
+		yield return ("battle.result.turns", you.TurnsTaken.ToString(), enemy.TurnsTaken.ToString());
+		yield return ("battle.result.sunk", you.ShipsSunk.ToString(), enemy.ShipsSunk.ToString());
+	}
+
+	void Rematch() => Director.Rematch();
+
+	void BackToLobby()
+	{
+		if ( LobbyReady )
+		{
+			UiSounds.Click();
+			MatchLaunch.ReturnToLobby();
+		}
+	}
+
+	void BackToMenu() => MatchLaunch.ReturnToMenu();
+
+	protected override int BuildHash() => HashCode.Combine( Director.Session, Director.ResultReady, Director.Progress, Loc.LanguageCode, UiPalette.Css + SettingsStore.LargeUiCss, HashCode.Combine( Payout, AnchorLedger.Version ), LobbyReady, HashCode.Combine( LobbyOpen, Director.Online?.VerdictDisagrees, WinnerFlag, WinnerTitle ) );
+}

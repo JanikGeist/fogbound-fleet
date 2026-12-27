@@ -1,0 +1,310 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Online;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The online lobby before and after a match (ADR-0046): this player on the left, the opponent on the right, the live map preview between them
+   (SetupPreview, behind the panels) and the match setup below. The host changes the setup, the guest readies up, the host starts. *@
+<root class="@UiPalette.Css @SettingsStore.LargeUiCss">
+	<div class="top">
+		<div class="titles">
+			<label class="title">@Loc.T( "online.lobby.title" )</label>
+			<label class="sub">@Loc.T( "online.lobby.hosted", ("Name", Room.IsHost ? OnlineLobby.LocalName : PeerName), ("Privacy", Loc.T( Room.FriendsOnly ? "online.friends" : "online.public" )) )</label>
+		</div>
+		<label class="count">@Loc.T( "online.lobby.players", ("Count", Room.PeerPresent ? 2 : 1), ("Max", 2) )</label>
+	</div>
+
+	<div class="middle">
+		<div class="seat @(!Room.IsHost && Room.GuestReady ? "is-ready" : "")">
+			<label class="role">@Loc.T( Room.IsHost ? "online.seat.you_host" : "online.seat.you_guest" )</label>
+			<label class="name">@OnlineLobby.LocalName</label>
+			<div class="wears"><FlagImage Design=@Room.Flag /><TitleLine TitleId=@Room.Title /></div>
+			<div class="fleet">
+				@foreach ( var (id, count) in Fleet )
+				{
+					<div class="ship">
+						<div class="shape" style="background-image: url( ui/ships/@(id).png )"></div>
+						<label class="kind">@ShipLine( id, count )</label>
+					</div>
+				}
+			</div>
+			<div class="state @(Room.IsHost ? "host" : GuestClass)"><label>@Loc.T( Room.IsHost ? "online.seat.host" : GuestToken )</label></div>
+		</div>
+
+		<div class="window">
+			<div class="slot">
+				@if ( Room.WonLast is { } won && Room.SecondsLeft is null )
+				{
+					<label class="pill">@Loc.T( "online.lobby.last", "Name", won ? OnlineLobby.LocalName : PeerName )</label>
+				}
+			</div>
+			@if ( Room.SecondsLeft is { } left )
+			{
+				<div class="countdown">
+					<label class="text">@Loc.T( "online.lobby.countdown" )</label>
+					<label class="number">@Math.Max( 1, (int)Math.Ceiling( left ) )</label>
+				</div>
+			}
+			<label class="pill caption">@Caption</label>
+		</div>
+
+		<div class="seat other @(Room.PeerPresent ? "" : "empty") @(Room.IsHost && Room.GuestReady ? "is-ready" : "")">
+			<div class="head">
+				<div class="who">
+					<label class="role">@Loc.T( !Room.PeerPresent ? "online.seat.opponent" : Room.IsHost ? "online.seat.opponent_guest" : "online.seat.opponent_host" )</label>
+					<label class="name">@(Room.PeerPresent ? PeerName : Loc.T( "online.seat.nobody" ))</label>
+				</div>
+				@if ( Room.IsHost && Room.PeerPresent && Room.SecondsLeft is null )
+				{
+					<button class="chip" onclick=@Remove onmouseover=@Hover>@Loc.T( "online.lobby.remove" )</button>
+				}
+			</div>
+			@if ( Room.PeerPresent )
+			{
+				<div class="wears">
+					@if ( Room.PeerFlag is { } flag )
+					{
+						<FlagImage Design=@flag />
+					}
+					<TitleLine TitleId=@Room.PeerTitle />
+				</div>
+			}
+			<div class="fleet">
+				@foreach ( var (id, count) in Fleet )
+				{
+					<div class="ship">
+						<label class="kind">@ShipLine( id, count )</label>
+						<div class="shape" style="background-image: url( ui/ships/@(id).png )"></div>
+					</div>
+				}
+			</div>
+			@if ( !Room.PeerPresent )
+			{
+				<div class="invite">
+					<label class="call">@Loc.T( "online.invite.title" )</label>
+					<label class="how">@Loc.T( "online.invite.hint" )</label>
+				</div>
+			}
+			<div class="state @OpponentClass"><label>@Loc.T( OpponentToken )</label></div>
+		</div>
+	</div>
+
+	<div class="setup">
+		<div class="line">
+			<label class="heading">@Loc.T( "online.lobby.setup" )</label>
+			@if ( Room.SecondsLeft is not null || !Room.IsHost )
+			{
+				<label class="note">@Loc.T( Room.SecondsLeft is not null ? "online.lobby.setup.locked" : "online.lobby.setup.guest" )</label>
+			}
+			<div class="facts">
+				<label>@Loc.T( "online.lobby.grid", "Size", Grid )</label>
+				<label>@Loc.T( "online.lobby.turn_time", "Seconds", OnlineProtocol.DefaultTurnSeconds )</label>
+				<label>@Loc.T( "online.lobby.place_time", "Seconds", OnlineProtocol.DefaultPlacementSeconds )</label>
+			</div>
+		</div>
+		<div class="picks">
+			@for ( var i = 0; i < Rows.Count; i++ )
+			{
+				var r = Rows[i];
+				var changed = Room.Changed.Contains( (LobbyRow)i );
+				<div class="pick @(changed ? "changed" : "")">
+					<div class="label">
+						<label>@Loc.T( r.LabelToken )</label>
+						@if ( changed )
+						{
+							<label class="tag">@Loc.T( "online.lobby.changed" )</label>
+						}
+					</div>
+					@if ( Room.IsHost && Room.SecondsLeft is null )
+					{
+						<MenuDropdown Up=@true Labels=@r.Labels Selected=@r.Selected IsOpen=@(OpenRow == r.Id) Highlight=@Highlight
+							Toggled=@( () => Toggled?.Invoke( r.Id ) ) Picked=@( ( int o ) => Picked?.Invoke( r.Id, o ) ) Hovered=@( ( int o ) => Hovered?.Invoke( o ) ) />
+					}
+					else
+					{
+						<label class="chosen">@(r.Selected >= 0 && r.Selected < r.Labels.Count ? r.Labels[r.Selected] : "")</label>
+					}
+				</div>
+			}
+		</div>
+		<label class="rule">@Loc.T( $"rules.{Room.Setup.RuleSetId}.desc" )</label>
+	</div>
+
+	<div class="bottom">
+		<button class="menu-button leave" onclick=@Leave onmouseover=@Hover>@Loc.T( Room.IsHost ? "online.lobby.cancel" : "online.guest.leave" )</button>
+		<div class="status"><label class=@Status.Tone>@Loc.T( Status.Token, "Name", PeerName )</label></div>
+		<button class="menu-button go @(PrimaryOn ? "" : "disabled") @(PrimaryQuiet ? "" : "primary")" onclick=@Primary onmouseover=@Hover>@Loc.T( PrimaryToken )</button>
+	</div>
+</root>
+
+@code
+{
+	/// <summary>The setup rows in the order of <see cref="LobbyRow"/>, with their choices.</summary>
+	public IReadOnlyList<MenuRoot.SetupRow> Rows { get; set; } = Array.Empty<MenuRoot.SetupRow>();
+
+	/// <summary>Id of the row whose list is open, -1 for none.</summary>
+	public int OpenRow { get; set; } = -1;
+
+	/// <summary>Option under the pointer in the open list.</summary>
+	public int Highlight { get; set; } = -1;
+
+	/// <summary>What the preview shows (map, time of day, weather).</summary>
+	public string Caption { get; set; }
+
+	/// <summary>A row was clicked.</summary>
+	public Action<int> Toggled { get; set; }
+
+	/// <summary>An option of a row was chosen.</summary>
+	public Action<int, int> Picked { get; set; }
+
+	/// <summary>The pointer moved onto an option.</summary>
+	public Action<int> Hovered { get; set; }
+
+	private bool _peer;
+	private bool _ready;
+	private int _second;
+	private LobbyRoom _heard;
+
+	// The panel can outlive the lobby by a frame; the last room keeps it drawable until the menu takes it down.
+	private LobbyRoom _room;
+
+	private LobbyRoom Room => _room = OnlineLobby.Room is { Setup: not null } r ? r : _room;
+
+	private string PeerName => (Room.IsHost ? OnlineLobby.OpponentName : OnlineLobby.HostName) ?? "";
+
+	private bool AtResults => Room.PeerPresent && !Room.PeerInLobby && Room.WonLast is not null;
+
+	private string GuestToken => !Room.PeerPresent ? "online.seat.open" : Room.IsHost && AtResults ? "online.seat.results" : Room.GuestReady ? "online.seat.ready" : "online.seat.not_ready";
+
+	private string GuestClass => !Room.PeerPresent ? "open" : Room.IsHost && AtResults ? "away" : Room.GuestReady ? "ready" : "waiting";
+
+	private string OpponentToken => Room.IsHost ? GuestToken : Room.PeerInLobby ? "online.seat.host" : "online.seat.results";
+
+	private string OpponentClass => Room.IsHost ? GuestClass : Room.PeerInLobby ? "host" : "away";
+
+	private (string Token, string Tone) Status
+	{
+		get
+		{
+			if ( Room.SecondsLeft is not null )
+			{
+				return ("online.status.starting", "");
+			}
+
+			if ( !Room.IsHost )
+			{
+				return Room.GuestReady ? ("online.status.guest.ready", "good")
+					: Room.Changed.Count > 0 ? ("online.status.guest.changed", "warn")
+					: !Room.PeerInLobby ? ("online.status.results", "")
+					: Room.WonLast is not null ? ("online.status.guest.rematch", "") : ("online.status.guest.check", "");
+			}
+
+			if ( !Room.PeerPresent )
+			{
+				return Room.GuestLeft ? ("online.status.host.left", "bad") : ("online.lobby.waiting", "");
+			}
+
+			return AtResults ? ("online.status.results", "")
+				: Room.GuestReady ? (Room.WonLast is null ? "online.status.host.ready" : "online.status.host.rematch", "good")
+				: Room.ReadyWithdrawn ? ("online.status.host.changed", "warn")
+				: Room.WonLast is null ? ("online.status.host.joined", "") : ("online.status.host.back", "");
+		}
+	}
+
+	private string PrimaryToken => Room.IsHost
+		? Room.SecondsLeft is not null ? "online.lobby.stop" : Room.WonLast is null ? "online.lobby.start" : "online.lobby.start_rematch"
+		: Room.GuestReady ? "online.lobby.unready" : Room.WonLast is null ? "online.lobby.ready" : "online.lobby.ready_rematch";
+
+	private bool PrimaryOn => !Room.IsHost || Room.SecondsLeft is not null || Room.CanStart;
+
+	private bool PrimaryQuiet => Room.IsHost ? Room.SecondsLeft is not null : Room.GuestReady;
+
+	private IEnumerable<(string Id, int Count)> Fleet => DataContentSource.Instance.FindRuleSet( Room.Setup.RuleSetId )?.Fleet.Select( f => (f.Class.Id.Value, f.Count) ) ?? Array.Empty<(string, int)>();
+
+	private string Grid => DataContentSource.Instance.FindMap( Room.Setup.MapId ) is { } map ? $"{map.Width} × {map.Height}" : "";
+
+	private static string ShipLine( string id, int count ) => count > 1 ? $"{count} × {Loc.T( $"ship.{id}.name" )}" : Loc.T( $"ship.{id}.name" );
+
+	private static void Hover() => UiSounds.Hover();
+
+	private void Leave()
+	{
+		UiSounds.Click();
+		OnlineLobby.Leave();
+		OnlineLobby.ClearError();
+	}
+
+	private void Remove()
+	{
+		UiSounds.Click();
+		OnlineLobby.RemoveGuest();
+	}
+
+	private void Primary()
+	{
+		if ( !PrimaryOn )
+		{
+			UiSounds.Deny();
+			return;
+		}
+
+		UiSounds.Click();
+		if ( !Room.IsHost )
+		{
+			OnlineLobby.SetReady( !Room.GuestReady );
+		}
+		else if ( Room.SecondsLeft is not null )
+		{
+			OnlineLobby.CancelCountdown();
+		}
+		else
+		{
+			OnlineLobby.BeginCountdown();
+		}
+	}
+
+	/// <summary>What happens in the lobby can be heard, for a player who is looking elsewhere: a bell for a new opponent, the telegraph for Ready.</summary>
+	public override void Tick()
+	{
+		base.Tick();
+		if ( Room is not { } room )
+		{
+			return;
+		}
+
+		var second = room.SecondsLeft is { } left ? (int)Math.Ceiling( left ) : 0;
+		if ( _heard == room )
+		{
+			if ( room.PeerPresent && !_peer )
+			{
+				UiSounds.Drop(); // a ship comes in
+			}
+
+			if ( room.GuestReady && !_ready )
+			{
+				UiSounds.Telegraph();
+			}
+
+			if ( second > 0 && second != _second )
+			{
+				UiSounds.LogTick();
+			}
+		}
+
+		_heard = room;
+		_peer = room.PeerPresent;
+		_ready = room.GuestReady;
+		_second = second;
+	}
+
+	protected override int BuildHash()
+	{
+		var r = Room;
+		var seats = HashCode.Combine( r.PeerPresent, r.PeerInLobby, r.GuestReady, r.ReadyWithdrawn, r.GuestLeft, r.WonLast, HashCode.Combine( PeerName, OnlineLobby.LocalName, r.Title, r.Flag, r.PeerTitle, r.PeerFlag ) );
+		var setup = HashCode.Combine( r.Setup, r.Revision, r.FriendsOnly, r.Changed.Count, r.SecondsLeft is { } s ? (int)Math.Ceiling( s ) : -1 );
+		return HashCode.Combine( seats, setup, OpenRow, Highlight, Caption, Rows, Loc.LanguageCode, HashCode.Combine( UiPalette.Css, SettingsStore.LargeUiCss ) );
+	}
+}

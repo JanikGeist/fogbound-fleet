@@ -1,0 +1,133 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Match;
+@using Schiffe.Core.Orders;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The lesson card of the Fleet Orders tutorial (TutorialGuide). It takes the place of the one-time controls hint and can be skipped at every step. The arrows turn back to earlier cards and forward again. *@
+<root class="tutorial-panel @(Director.Phase == MatchPhase.Placement ? "" : "left") @(Watching ? "watching" : "")">
+	<div class="lesson-head">
+		<label class="lesson-title">@Loc.T( $"tutorial.{Name}.title" )</label>
+		<button class="page @(Guide.CanGoBack ? "" : "off")" tooltip=@Loc.T( "tutorial.back" ) onclick=@Back><i>chevron_left</i></button>
+		<label class="lesson-step">@((int)Guide.Shown + 1)/@TutorialGuide.StepCount</label>
+		<button class="page @(Guide.CanGoOn ? "" : "off")" tooltip=@Loc.T( "tutorial.next" ) onclick=@Next><i>chevron_right</i></button>
+	</div>
+	@if ( Parts.Length == 0 )
+	{
+		<label class="lesson-text">@Loc.T( $"tutorial.{Name}" )</label>
+	}
+	@foreach ( var (heading, text) in Parts )
+	{
+		<label class="lesson-kind">@heading</label>
+		<label class="lesson-text">@text</label>
+	}
+	@if ( Rows is { } rows )
+	{
+		<ControlsSection Section=@( new ControlsList.Section( null, rows ) ) />
+	}
+	@if ( Guide.IsRunning && Guide.IsCurrent && !Guide.OnlyExplains && !Watching && Loc.T( $"tutorial.{Name}.do", ("cell", Cell), ("column", Column) ) is var task )
+	{
+		<label class="lesson-do">@task</label>
+	}
+	@if ( Guide.Shown == TutorialStep.Finished && Reward is { } reward )
+	{
+		<div class="lesson-reward">
+			<i>emoji_events</i>
+			<label class="reward-name">@Loc.T( reward.NameToken )</label>
+			<AnchorAmount Text=@( $"+{reward.Anchors}" ) />
+		</div>
+	}
+	<div class="lesson-foot">
+		@if ( Guide.IsRunning )
+		{
+			<button class="lesson-button" onclick=@Leave>@Loc.T( "tutorial.skip" )</button>
+			@if ( Guide.Shown == TutorialStep.Ready && Director.Phase == MatchPhase.Placement )
+			{
+				<button class="lesson-button primary @(CanStart ? "" : "disabled")" onclick=@( () => Controller?.Ready() )>@Loc.T( "tutorial.start" )</button>
+			}
+			else if ( Guide.CanGoOn )
+			{
+				<button class="lesson-button primary" onclick=@Next>@Loc.T( "tutorial.next" )</button>
+			}
+		}
+		else
+		{
+			<button class="lesson-button" onclick=@Leave>@Loc.T( "battle.result.menu" )</button>
+			<button class="lesson-button primary" onclick=@( () => Closed?.Invoke() )>@Loc.T( "tutorial.play_on" )</button>
+		}
+	</div>
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	/// <summary>Placement input, to start the battle from the card.</summary>
+	[Parameter] public PlacementController Controller { get; set; }
+
+	/// <summary>Called when the player closes the last card to play the match to its end.</summary>
+	public Action Closed { get; set; }
+
+	private TutorialGuide Guide => Director.Tutorial;
+
+	/// <summary>The achievement the lessons have just unlocked, for the last card.</summary>
+	private AchievementDef Reward => Director.TutorialProgress is { } p ? Achievements.All.FirstOrDefault( a => p.NewlyUnlocked.Contains( a.Id ) ) : null;
+
+	private bool Watching => Guide.IsWatching && Guide.IsCurrent;
+
+	/// <summary>The emplacements the card tells where to put.</summary>
+	internal static EmplacementKind[] KindsOf( TutorialStep step ) => step switch
+	{
+		TutorialStep.Shields => new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet },
+		TutorialStep.Traps => new[] { EmplacementKind.ListeningPost, EmplacementKind.Mine, EmplacementKind.Dummy },
+		_ => Array.Empty<EmplacementKind>(),
+	};
+
+	/// <summary>The paragraphs of a card that explains several things, each with its heading.</summary>
+	private (string Heading, string Text)[] Parts => Guide.Shown == TutorialStep.Cooldowns
+		? new[] { "pause", "cooldown", "faster" }.Select( id => (Loc.T( $"tutorial.wait.{id}.title" ), Loc.T( $"tutorial.wait.{id}" )) ).ToArray()
+		: KindsOf( Guide.Shown ).Select( k => (EmplacementView.NameOf( k ), Loc.T( $"tutorial.place.{k.ToString().ToLowerInvariant()}" )) ).ToArray();
+
+	private bool CanStart => Director.Placement?.IsComplete == true && Director.Session.Emplacements.IsComplete;
+
+	private ControlsList.Row[] Rows => Guide.Shown switch
+	{
+		TutorialStep.Fleet => ControlsList.TutorialShips,
+		TutorialStep.View => ControlsList.TutorialView,
+		TutorialStep.Emplacements => ControlsList.TutorialEmplacements,
+		TutorialStep.Orders => ControlsList.TutorialOrders,
+		TutorialStep.FirstShot => ControlsList.TutorialShot,
+		_ => null,
+	};
+
+	private string Name => Guide.Shown.ToString().ToLowerInvariant();
+
+	private string Cell => Guide.Marks.Count > 0 ? Guide.Marks[0].ToString() : "";
+
+	private string Column => Guide.Marks.Count > 0 ? FloatGridMath.ColumnLabel( Guide.Marks[0].X ) : "";
+
+	private void Next()
+	{
+		UiSounds.Click();
+		Guide.Next();
+	}
+
+	private void Back()
+	{
+		UiSounds.Click();
+		Guide.Back();
+	}
+
+	private void Leave()
+	{
+		UiSounds.Click();
+		ProgressStore.MarkSeen( Hints.FleetOrdersTutorial );
+		MatchLaunch.ReturnToMenu();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Guide, Guide?.Step, Guide?.Shown, Guide?.IsWatching, Director.Phase, Loc.LanguageCode, Director.TutorialProgress, CanStart );
+}

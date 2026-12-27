@@ -1,0 +1,54 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Match;
+@using Schiffe.Game;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* Online status strip (GDD §8, §10): the two players, the placement / turn timer, the connection warning and the verification note. *@
+<root class="online-bar @UiPalette.Css">
+	<label class="names">@Loc.T( "battle.online.vs", ("you", Online.LocalInfo.Name), ("opponent", Online.OpponentInfo.Name) )</label>
+
+	@if ( Online.PlacementSecondsLeft is { } place )
+	{
+		<label class="timer @(place < 15 ? "urgent" : "")">@Loc.T( "battle.online.place_timer", "s", (int)Math.Ceiling( place ) )</label>
+	}
+	else if ( Online.TurnSecondsLeft is { } turn && Director.Phase == MatchPhase.Battle )
+	{
+		<label class="timer @(turn < Schiffe.Core.Settings.ShotTimeWarning.Seconds ? "urgent" : "")">@Loc.T( "battle.online.turn_timer", "s", (int)Math.Ceiling( turn ) )</label>
+	}
+
+	@if ( Director.Phase == MatchPhase.Placement && Online.LocalReady )
+	{
+		<label class="note">@Loc.T( "battle.online.waiting_place", "name", Online.OpponentInfo.Name )</label>
+	}
+
+	@if ( Online.TellAutoPlaced && Director.Phase != MatchPhase.Finished )
+	{
+		<label class="note">@Loc.T( "battle.online.autoplaced" )</label>
+	}
+
+	@if ( Online.IsVerifying )
+	{
+		<label class="note">@Loc.T( "battle.online.verifying", "name", Online.OpponentInfo.Name )</label>
+	}
+
+	@if ( Online.PeerLost )
+	{
+		<label class="alert">@Loc.T( "battle.online.disconnected", ("name", Online.OpponentInfo.Name), ("s", (int)Math.Ceiling( Online.GraceSecondsLeft )) )</label>
+	}
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	OnlineMatchSession Online => Director.Online;
+
+	protected override int BuildHash()
+	{
+		var o = Online;
+		return HashCode.Combine( Director.Phase, o.LocalReady, o.TellAutoPlaced, o.IsVerifying, o.PeerLost, Loc.LanguageCode, UiPalette.Css,
+			HashCode.Combine( (int?)o.PlacementSecondsLeft, (int?)o.TurnSecondsLeft, (int)o.GraceSecondsLeft, o.OpponentInfo.Name ) );
+	}
+}

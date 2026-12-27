@@ -1,0 +1,73 @@
+@import "/UI/Styles/theme.scss";
+
+CoinFlipPanel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 34px;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.2s ease-out;
+
+	&.on {
+		opacity: 1;
+	}
+
+	.coin {
+		width: 220px;
+		height: 220px;
+		padding: 10px;
+		border-radius: 110px;
+		background-color: #c9a227;
+		border: 4px solid #7d611a;
+		box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+	}
+
+	.face {
+		position: relative;
+		width: 100%;
+		height: 100%;
+		border-radius: 100px;
+		overflow: hidden;
+		align-items: center;
+		justify-content: center;
+		background-color: #8c6d1e;
+
+		i {
+			font-family: "Material Icons";
+			font-size: 110px;
+			color: #e8cf7a;
+		}
+	}
+
+	.flag {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+		background-size: cover;
+		background-position: center;
+		background-repeat: no-repeat;
+	}
+
+	.text {
+		padding: 10px 28px;
+		font-size: 30px;
+		font-weight: 600;
+		background-color: $panel-solid;
+		border: 1px solid $line;
+		border-radius: 8px;
+		color: $muted;
+
+		&.landed {
+			color: $text;
+			border-color: $accent;
+		}
+	}
+}

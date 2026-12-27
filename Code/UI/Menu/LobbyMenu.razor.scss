@@ -1,0 +1,13 @@
+@import "/UI/Styles/theme.scss";
+@import "/UI/Styles/pause.scss";
+
+LobbyMenu {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 100;
+	font-family: $font;
+	color: $text;
+}

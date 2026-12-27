@@ -1,0 +1,76 @@
+@using System;
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The Esc menu of the online lobby, above everything in it. Looks like the battle's; the s&box menu has a button here too. *@
+<root>
+	<div class="pause-backdrop">
+		<div class="pause-card @(_settings ? "settings" : "menu")">
+			@if ( _settings )
+			{
+				<SettingsPanel Closed=@Back />
+			}
+			else
+			{
+				<label class="pause-title">@Loc.T( "pause.menu" )</label>
+				<div class="pause-rule"></div>
+				<button class="pause-button primary" onclick=@Resume>@Loc.T( "pause.resume" )</button>
+				<button class="pause-button" onclick=@OpenSettings>@Loc.T( "menu.settings" )</button>
+				<button class="pause-button" onclick=@OpenPlatformMenu>@Loc.T( "pause.sbox" )</button>
+				<div class="pause-gap"></div>
+				<button class="pause-button danger" onclick=@Leave>@Loc.T( OnlineLobby.Room?.IsHost == true ? "online.lobby.cancel" : "pause.leave_lobby" )</button>
+			}
+		</div>
+	</div>
+</root>
+
+@code
+{
+	/// <summary>Called when the menu should go away.</summary>
+	public Action Closed { get; set; }
+
+	private bool _settings;
+
+	/// <summary>Esc: from the settings back to the menu, from the menu back to the lobby.</summary>
+	public void Escape()
+	{
+		if ( _settings ) Back(); else Resume();
+	}
+
+	private void Back()
+	{
+		_settings = false;
+	}
+
+	private void Resume()
+	{
+		UiSounds.Click();
+		Closed?.Invoke();
+	}
+
+	private void OpenSettings()
+	{
+		UiSounds.Click();
+		_settings = true;
+	}
+
+	private void OpenPlatformMenu()
+	{
+		UiSounds.Click();
+		Sandbox.Game.Overlay.ShowPauseMenu();
+	}
+
+	private void Leave()
+	{
+		UiSounds.Click();
+		Closed?.Invoke();
+		OnlineLobby.Leave();
+		OnlineLobby.ClearError();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( _settings, Loc.LanguageCode, OnlineLobby.Room?.IsHost );
+}

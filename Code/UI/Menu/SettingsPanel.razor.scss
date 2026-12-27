@@ -1,0 +1,143 @@
+SettingsPanel {
+	flex-direction: column;
+	gap: 14px;
+	font-family: Poppins;
+	color: #e8f0f6;
+
+	.heading {
+		font-size: 30px;
+		font-weight: 600;
+	}
+
+	.top {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.reset {
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		height: 44px;
+		padding: 0 8px;
+		font-size: 16px;
+		color: #b9cbd6;
+		cursor: pointer;
+		pointer-events: all;
+
+		i {
+			font-size: 20px;
+		}
+
+		&:hover {
+			color: white;
+		}
+	}
+
+	.columns {
+		flex-direction: row;
+		gap: 44px;
+	}
+
+	.column {
+		flex-direction: column;
+		gap: 12px;
+		min-width: 430px;
+	}
+
+	.section {
+		margin-top: 4px;
+		font-size: 14px;
+		letter-spacing: 2px;
+		text-transform: uppercase;
+		color: #8fc6e0;
+	}
+
+	.row {
+		flex-direction: row;
+		align-items: center;
+		gap: 14px;
+
+		.row-label {
+			width: 150px;
+			font-size: 19px;
+			opacity: 0.85;
+		}
+
+		.value {
+			font-size: 19px;
+			min-width: 56px;
+		}
+	}
+
+	.slider {
+		width: 180px;
+		height: 14px;
+		background-color: rgba( 30, 55, 78, 0.9 );
+		border: 2px solid rgba( 150, 190, 215, 0.35 );
+		border-radius: 8px;
+		cursor: pointer;
+		pointer-events: all;
+
+		.fill {
+			height: 100%;
+			background-color: rgba( 60, 160, 205, 0.95 );
+			border-radius: 6px;
+			pointer-events: none;
+		}
+	}
+
+	.chips {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.chip {
+		padding: 6px 14px;
+		font-size: 18px;
+		background-color: rgba( 30, 55, 78, 0.9 );
+		border: 2px solid rgba( 150, 190, 215, 0.3 );
+		border-radius: 6px;
+		cursor: pointer;
+		pointer-events: all;
+
+		&:hover {
+			background-color: rgba( 55, 95, 128, 0.95 );
+		}
+
+		&.selected {
+			background-color: rgba( 30, 105, 140, 0.95 );
+			border-color: rgba( 190, 230, 250, 0.85 );
+		}
+	}
+
+	.hint {
+		font-size: 15px;
+		opacity: 0.65;
+		max-width: 430px;
+	}
+
+	.actions {
+		flex-direction: row;
+		justify-content: space-between;
+		margin-top: 8px;
+		gap: 16px;
+	}
+
+	.menu-button {
+		padding: 10px 24px;
+		font-size: 22px;
+		background-color: rgba( 40, 70, 95, 0.9 );
+		border: 2px solid rgba( 150, 190, 215, 0.4 );
+		border-radius: 6px;
+		cursor: pointer;
+		pointer-events: all;
+
+		&:hover {
+			background-color: rgba( 70, 115, 150, 0.95 );
+		}
+	}
+}

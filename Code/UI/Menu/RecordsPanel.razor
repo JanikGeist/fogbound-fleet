@@ -1,0 +1,309 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Core.Rules;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The Records screen: leaderboards, the player's own record and the achievements (ADR-0041). In both tables the columns are the rule
+   sets; on a leaderboard a click on one ranks by it. Fills the screen, so a click beside an open list closes it. *@
+<root>
+	@if ( _open is not null )
+	{
+		<div class="scrim" onclick=@( () => Toggle( null ) )></div>
+	}
+
+	<div class="sheet">
+		<div class="tabs">
+			@foreach ( var tab in Enum.GetValues<RecordsTab>() )
+			{
+				var t = tab;
+				<button class="tab @(_tab == t ? "selected" : "")" onclick=@( () => OpenTab( t ) ) onmouseover=@Hover>@Loc.T( $"records.tab.{Token( t )}" )</button>
+			}
+		</div>
+
+		@if ( _tab == RecordsTab.Leaderboards )
+		{
+			<div class="picks">
+				<div class="pick board @(_open == "board" ? "open" : "")">
+					<MenuDropdown Labels=@Leaderboards.All.Select( b => Loc.T( $"records.board.{b.Id}" ) ).ToList() Selected=@Leaderboards.All.ToList().IndexOf( _board ) IsOpen=@(_open == "board") Highlight=@_highlight
+						Toggled=@( () => Toggle( "board" ) ) Picked=@( ( int i ) => PickBoard( i ) ) Hovered=@( ( int i ) => Highlight( i ) ) />
+				</div>
+				<div class="pick @(_open == "scope" ? "open" : "")">
+					<MenuDropdown Labels=@ScopeLabels Selected=@( (int)_scope ) IsOpen=@(_open == "scope") Highlight=@_highlight
+						Toggled=@( () => Toggle( "scope" ) ) Picked=@( ( int i ) => PickScope( (BoardScope)i ) ) Hovered=@( ( int i ) => Highlight( i ) ) />
+				</div>
+				<div class="pick @(_open == "period" ? "open" : "")">
+					<MenuDropdown Labels=@PeriodLabels Selected=@( (int)(_period ?? Shown?.Period ?? BoardPeriod.Week) ) IsOpen=@(_open == "period") Highlight=@_highlight
+						Toggled=@( () => Toggle( "period" ) ) Picked=@( ( int i ) => PickPeriod( (BoardPeriod)i ) ) Hovered=@( ( int i ) => Highlight( i ) ) />
+				</div>
+			</div>
+
+			<div class="table">
+				<div class="line head">
+					<label class="rank">#</label>
+					<label class="who">@Loc.T( "records.player" )</label>
+					@for ( var i = 0; i < _board.Columns.Count; i++ )
+					{
+						var column = i;
+						<div class="value sort @(_sort == column ? "on" : "")" onclick=@( () => SortBy( column ) ) onmouseover=@Hover>
+							<label>@ColumnName( _board.Columns[column].RulesId )</label>
+							@if ( _sort == column )
+							{
+								<i>@(_board.FewestFirst ? "arrow_drop_up" : "arrow_drop_down")</i>
+							}
+						</div>
+					}
+				</div>
+
+				@if ( Shown is { Rows.Count: > 0 } view )
+				{
+					@foreach ( var row in view.Rows )
+					{
+						@if ( row.Mine && row.Rank > RecordBoards.MaxRows )
+						{
+							<div class="line gap"><label class="rank">…</label></div>
+						}
+
+						<div class="line @(row.Mine ? "mine" : "") @(RecordBoards.Loading ? "stale" : "")">
+							<label class="rank">@row.Rank</label>
+							<div class="who">
+								<label class="name">@row.Name</label>
+								<label class="country">@row.Country</label>
+							</div>
+							@for ( var i = 0; i < row.Values.Count; i++ )
+							{
+								<label class="value @(view.Sort == i ? "on" : "")">@Number( row.Values[i] )</label>
+							}
+						</div>
+					}
+				}
+				else
+				{
+					<label class="empty">@Loc.T( RecordBoards.Loading ? "records.loading" : Offline ? "records.offline" : "records.empty" )</label>
+				}
+			</div>
+
+			<label class="hint">@Loc.T( $"records.board.{_board.Id}.desc" ) @Loc.T( "records.sort_hint" )</label>
+		}
+		else if ( _tab == RecordsTab.Mine )
+		{
+			<div class="picks">
+				<div class="pick board @(_open == "mode" ? "open" : "")">
+					<MenuDropdown Labels=@Modes.Select( m => Loc.T( $"records.mode.{StatKeys.ModeToken( m )}" ) ).ToList() Selected=@Array.IndexOf( Modes, _mode ) IsOpen=@(_open == "mode") Highlight=@_highlight
+						Toggled=@( () => Toggle( "mode" ) ) Picked=@( ( int i ) => PickMode( Modes[i] ) ) Hovered=@( ( int i ) => Highlight( i ) ) />
+				</div>
+			</div>
+
+			@if ( AnchorLedger.Confirmed is { } record )
+			{
+				var columns = PlayerRecord.Columns( _mode, record, RecordBoards.Bests( _mode ) );
+				<div class="table own">
+					<div class="line head">
+						<label class="who"></label>
+						@foreach ( var c in columns )
+						{
+							<label class="value">@ColumnName( c.RulesId )</label>
+						}
+					</div>
+					@foreach ( var (token, text) in Figures )
+					{
+						<div class="line">
+							<label class="who">@Loc.T( token )</label>
+							@foreach ( var c in columns )
+							{
+								<label class="value @(c.RulesId is null ? "on" : "")">@text( c )</label>
+							}
+						</div>
+					}
+
+					<label class="section">@Loc.T( "records.map_wins" )</label>
+					@for ( var i = 0; i < MapPresets.AllIds.Count; i++ )
+					{
+						var map = i;
+						<div class="line">
+							<label class="who">@Loc.T( $"map.{MapPresets.AllIds[map]}.name" )</label>
+							@foreach ( var c in columns )
+							{
+								<label class="value @(c.RulesId is null ? "on" : "")">@Number( c.MapWins[map] )</label>
+							}
+						</div>
+					}
+				</div>
+			}
+			else
+			{
+				<div class="table"><label class="empty">@Loc.T( Offline ? "records.offline" : "records.loading" )</label></div>
+			}
+		}
+		else
+		{
+			<div class="totals">
+				<label class="hint">@Loc.T( "achievements.count", ("Unlocked", Achievements.All.Count( a => AnchorLedger.IsUnlocked( a.Id ) )), ("Total", Achievements.All.Count) )</label>
+				<label class="hint">@AnchorTexts.Earned</label>
+			</div>
+			<div class="achievement-list">
+				@foreach ( var def in Achievements.All )
+				{
+					var unlocked = AnchorLedger.IsUnlocked( def.Id );
+					<div class="achievement-row @(unlocked ? "unlocked" : "locked")">
+						<div class="text">
+							<label class="name">@Loc.T( def.NameToken )</label>
+							<label class="desc">@Loc.T( def.DescriptionToken )</label>
+						</div>
+						<div class="brings">
+							@foreach ( var reward in Rewards.From( def.Id ) )
+							{
+								<div class="line-of"><i>@(reward.Kind == RewardKind.Title ? "badge" : "flag")</i><label>@RewardTexts.Named( reward )</label></div>
+							}
+						</div>
+						<AnchorAmount Text=@def.Anchors.ToString() />
+						<label class="state">@Loc.T( unlocked ? "achievements.state.unlocked" : "achievements.state.locked" )</label>
+					</div>
+				}
+			</div>
+		}
+
+		@if ( _tab != RecordsTab.Achievements )
+		{
+			<div class="spacer"></div>
+		}
+		<div class="actions">
+			<button class="back" onclick=@( () => Closed?.Invoke() ) onmouseover=@Hover>@Loc.T( "menu.back" )</button>
+		</div>
+	</div>
+</root>
+
+@code
+{
+	private enum RecordsTab
+	{
+		Leaderboards,
+		Mine,
+		Achievements,
+	}
+
+	private static readonly MatchMode[] Modes = { MatchMode.Online, MatchMode.VsAiHard, MatchMode.VsAiNormal, MatchMode.VsAiEasy };
+
+	/// <summary>The lines of the own record: label and what a column shows.</summary>
+	private static readonly (string Token, Func<RecordColumn, string> Text)[] Figures =
+	{
+		("records.played", c => Number( c.Played )),
+		("records.won", c => Number( c.Won )),
+		("records.win_rate", c => Percent( c.WinRate )),
+		("records.accuracy", c => Percent( c.Accuracy )),
+		("records.ships_sunk", c => Number( c.ShipsSunk )),
+		("records.average_shots", c => Number( c.AverageShotsToWin is { } a ? (long)Math.Round( a ) : null )),
+		("records.fewest_shots", c => Number( c.FewestShots )),
+		("records.hit_streak", c => Number( c.HitStreak )),
+		("records.play_time", c => PlayTime( c.Seconds )),
+	};
+
+	private RecordsTab _tab;
+	private Leaderboard _board = Leaderboards.All[0];
+	private BoardScope _scope;
+	private BoardPeriod? _period; // null: this week, or all time while the week is thin
+	private int _sort;
+	private MatchMode _mode = MatchMode.Online;
+	private string _open; // the dropdown whose list is showing
+	private int _highlight = -1;
+
+	/// <summary>The Back button was clicked.</summary>
+	public Action Closed { get; set; }
+
+	private BoardView Shown => RecordBoards.Current is { } view && view.Board == _board ? view : null;
+
+	private static bool Offline => AnchorLedger.Status is LedgerStatus.Offline or LedgerStatus.NotUploaded;
+
+	protected override void OnAfterTreeRender( bool firstTime )
+	{
+		base.OnAfterTreeRender( firstTime );
+		if ( firstTime )
+		{
+			Load();
+		}
+	}
+
+	private void Load() => _ = RecordBoards.Show( _board, _scope, _period, _sort );
+
+	private void OpenTab( RecordsTab tab )
+	{
+		UiSounds.Click();
+		_open = null;
+		_tab = tab;
+		if ( tab == RecordsTab.Mine )
+		{
+			_ = RecordBoards.LoadBests( _mode );
+		}
+	}
+
+	private void Toggle( string list )
+	{
+		UiSounds.Click();
+		_open = _open == list ? null : list;
+		_highlight = -1;
+	}
+
+	private void PickBoard( int index )
+	{
+		Toggle( null );
+		_board = Leaderboards.All[index];
+		_sort = 0;
+		Load();
+	}
+
+	private void PickScope( BoardScope scope )
+	{
+		Toggle( null );
+		_scope = scope;
+		Load();
+	}
+
+	private void PickPeriod( BoardPeriod period )
+	{
+		Toggle( null );
+		_period = period;
+		Load();
+	}
+
+	private void PickMode( MatchMode mode )
+	{
+		Toggle( null );
+		_mode = mode;
+		_ = RecordBoards.LoadBests( mode );
+	}
+
+	private void SortBy( int column )
+	{
+		UiSounds.Click();
+		_sort = column;
+		Load();
+	}
+
+	private void Highlight( int index ) => _highlight = index;
+
+	private void Hover() => UiSounds.Hover();
+
+	private static string Token( RecordsTab tab ) => tab.ToString().ToLowerInvariant();
+
+	private static List<string> ScopeLabels => Enum.GetNames<BoardScope>().Select( n => Loc.T( $"records.scope.{n.ToLowerInvariant()}" ) ).ToList();
+
+	private static List<string> PeriodLabels => Enum.GetNames<BoardPeriod>().Select( n => Loc.T( $"records.period.{n.ToLowerInvariant()}" ) ).ToList();
+
+	private static string ColumnName( string rulesId ) => Loc.T( rulesId is null ? "records.total" : $"rules.{rulesId}.name" );
+
+	private static string Number( long? value ) => value is { } v ? AnchorTexts.Number( v ) : "–";
+
+	private static string Percent( double? share ) => share is { } s ? $"{Math.Round( s * 100 )}%" : "–";
+
+	private static string PlayTime( long seconds ) => seconds switch
+	{
+		<= 0 => "–",
+		< 3600 => Loc.T( "records.minutes", "Count", Math.Max( 1, seconds / 60 ) ),
+		_ => Loc.T( "records.hours", "Count", AnchorTexts.Number( seconds / 3600 ) ),
+	};
+
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( _tab, _board, _scope, _period, _sort, _mode ), _open, _highlight, RecordBoards.Version, AnchorLedger.Version, AnchorLedger.Status, Loc.LanguageCode );
+}

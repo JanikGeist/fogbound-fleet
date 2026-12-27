@@ -1,0 +1,8 @@
+{
+  "Id": "destroyer",
+  "Length": 2,
+  "NameToken": "ship.destroyer.name",
+  "Prefab": null,
+  "__references": [],
+  "__version": 0
+}

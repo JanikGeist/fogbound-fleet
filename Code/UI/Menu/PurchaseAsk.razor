@@ -1,0 +1,27 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The question before a purchase: what, for how much, and what is left after it. The buttons are in PurchaseDeal. *@
+<root>
+	<label class="name">@Loc.T( "shop.ask", ("Item", ShopTexts.Name( Item )), ("Price", AnchorTexts.Number( Item.Price )) )</label>
+	<div class="line"><label class="hint">@Loc.T( "shop.left" )</label><AnchorAmount Text=@AnchorTexts.Number( (AnchorLedger.Balance ?? 0) - Item.Price ) /></div>
+	@if ( Warning is not null )
+	{
+		<label class="warn">@Warning</label>
+	}
+	<label class="warn">@Loc.T( "shop.final" )</label>
+</root>
+
+@code
+{
+	[Parameter] public ShopItem Item { get; set; }
+
+	/// <summary>One more thing to know before buying, or null.</summary>
+	[Parameter] public string Warning { get; set; }
+
+	protected override int BuildHash() => HashCode.Combine( Item, Warning, AnchorLedger.Balance, Loc.LanguageCode );
+}

@@ -1,0 +1,19 @@
+{
+	"credits.title": "Credits",
+	"credits.none_yet": "None yet.",
+	"credits.section.code": "Code",
+	"credits.code.rights": "Fogbound Fleet. All rights reserved.",
+	"credits.section.engine": "Engine",
+	"credits.engine.sbox": "Engine and editor by Facepunch Studios, used under the s&box EULA",
+	"credits.fonts.poppins": "Indian Type Foundry, SIL Open Font License 1.1",
+	"credits.fonts.robotomono": "Christian Robertson (Google), Apache License 2.0",
+	"credits.engine.template": "Project template from s&box",
+	"credits.section.art": "Art",
+	"credits.section.audio": "Audio",
+	"credits.audio.voices": "Radio callouts: generated voices of invented speakers (Qwen team, Apache License 2.0)",
+	"credits.audio.music": "Music: \"Lost Frontier\", \"Heart of Nowhere\", \"The Descent\", \"Consort for Brass\", \"Greta Sting\" (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0. Volume adjusted.",
+	"credits.audio.sonniss": "Sound effects and ambience: our mixes of recordings by 3maze, Airborne Sound, Alexander Kopeikin, BlueZone, Soundrangers, The Sound Pack Tree and West Wolf (Sonniss GDC bundle licence)",
+	"credits.audio.campfire": "Ship fires: \"Campfire sound ambience\" (Wikimedia Commons). Licensed under Creative Commons: By Attribution 3.0, creativecommons.org/licenses/by/3.0. Pitched, filtered, mixed and looped.",
+	"credits.audio.fireworks": "Victory fireworks: public-domain recordings by stephan and ezwa",
+	"credits.section.fonts": "Fonts"
+}

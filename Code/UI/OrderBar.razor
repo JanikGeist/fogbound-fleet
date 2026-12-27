@@ -1,0 +1,83 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Orders;
+@using Schiffe.Game;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The five fleet orders below the grid (GDD §4.4, §10): one card per ship with its state in words. What the chosen order would do stands in the message at the top (BattlePanel). *@
+<root class="order-bar @UiPalette.Css">
+	<div class="cards @(Director.CanGiveOrder ? "" : "waiting") @(CoversOwnGrid ? "away" : "")">
+		@for ( var i = 0; i < Director.Orders.Count; i++ )
+		{
+			var slot = Director.Orders[i];
+			<button class="card @StateOf( slot )" onclick=@( () => Choose( slot.Kind ) )>
+				<label class="key">@(i + 1)</label>
+				<div class="icon" style="background-image: url( ui/orders/@(slot.Kind.ToString().ToLowerInvariant()).png )"></div>
+				<label class="name">@BattlePanel.OrderName( slot.Kind )</label>
+				<label class="state">@StateText( slot )</label>
+			</button>
+		}
+	</div>
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	// With the zones one above the other the shots are watched over the player's own grid, which then reaches the bottom of the screen.
+	private bool CoversOwnGrid => Director.IsPresenting && Director.Battlefield.Layout == Schiffe.Core.Settings.BattlefieldLayout.Stacked;
+
+	// Read every frame instead of by mouse events: the bar is rebuilt under a resting mouse.
+	public override void Tick()
+	{
+		base.Tick();
+		var cards = Children.FirstOrDefault()?.Children.Where( c => c.HasClass( "card" ) ).ToList();
+		var at = cards is null || CoversOwnGrid ? -1 : cards.FindIndex( c => c.HasHovered );
+		Director.HoveredOrder = at >= 0 && at < Director.Orders.Count ? Director.Orders[at].Kind : null;
+	}
+
+	public override void OnDeleted()
+	{
+		if ( Director is not null )
+		{
+			Director.HoveredOrder = null;
+		}
+
+		base.OnDeleted();
+	}
+
+	// The air strike is 0, which hashes like "no order".
+	internal static int HashOf( OrderKind? kind ) => kind is { } k ? (int)k + 1 : 0;
+
+	private void Choose( OrderKind kind ) => Director.SelectOrder( kind );
+
+	private string StateOf( OrderSlot slot ) => slot.State.ToString().ToLowerInvariant() + (Director.SelectedOrder == slot.Kind ? " aiming" : Wanted == slot.Kind ? " wanted" : "");
+
+	// The order the tutorial asks for.
+	private OrderKind? Wanted => Director.Tutorial is { IsWatching: false } guide ? guide.Order : null;
+
+	private static string StateText( OrderSlot slot )
+	{
+		var token = slot.State switch
+		{
+			OrderState.Locked => "order.state.locked",
+			OrderState.Lost => "order.state.lost",
+			OrderState.Cooldown => "order.state.cooldown" + (slot.Hurried ? ".hit" : "") + (slot.Wait == 1 ? ".one" : ""),
+			_ => slot.Kind switch
+			{
+				OrderKind.Torpedo => "order.state.upto",
+				OrderKind.RapidFire => "order.state.shots",
+				_ => "order.state.cells",
+			},
+		};
+		if ( slot.State == OrderState.Weakened )
+		{
+			token = token == "order.state.cells" ? "order.state.weak" : token + ".weak";
+		}
+
+		return Loc.T( token, ("n", slot.State == OrderState.Cooldown ? slot.Wait : slot.Cells), ("total", slot.FullCells) );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Director.Orders, HashOf( Director.SelectedOrder ), Director.CanGiveOrder, HashCode.Combine( CoversOwnGrid, HashOf( Wanted ) ), Loc.LanguageCode, UiPalette.Css );
+}

@@ -1,0 +1,35 @@
+{
+  "Id": "classic",
+  "NameToken": "rules.classic.name",
+  "Fleet": [
+    {
+      "Ship": "data/ships/carrier.ship",
+      "Count": 1
+    },
+    {
+      "Ship": "data/ships/battleship.ship",
+      "Count": 1
+    },
+    {
+      "Ship": "data/ships/cruiser.ship",
+      "Count": 1
+    },
+    {
+      "Ship": "data/ships/submarine.ship",
+      "Count": 1
+    },
+    {
+      "Ship": "data/ships/destroyer.ship",
+      "Count": 1
+    }
+  ],
+  "Adjacency": "Allowed",
+  "Shots": "One",
+  "FixedShots": 1,
+  "ExtraShotOnHit": false,
+  "RevealOnSunk": "ClassAndPosition",
+  "TurnTimerSeconds": 0,
+  "PlacementTimerSeconds": 0,
+  "__references": [],
+  "__version": 0
+}

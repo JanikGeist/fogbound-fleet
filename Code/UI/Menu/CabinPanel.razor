@@ -1,0 +1,156 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The Cabin: what the player wears besides ship paint. A tab per kind in the sidebar, the ship on the menu sea beside it (ShipyardPreview), and under
+   the ship the plate with the preview and what can be done. Sidebar, tabs, views and the question are styled by MenuRoot. *@
+<root class="@SettingsStore.LargeUiCss">
+	<OrbitPad class="orbit" Target=@Stage />
+
+	<div class="sidebar">
+		<div class="top">
+			<label class="heading">@Loc.T( "menu.cabin" )</label>
+			@if ( Cabin.Tab == CabinTab.Flag )
+			{
+				<button class="chip surprise" onclick=@Surprise onmouseover=@Hover><i>casino</i><label>@Loc.T( "cabin.surprise" )</label></button>
+			}
+		</div>
+		<div class="tabs">
+			@foreach ( var t in Enum.GetValues<CabinTab>() )
+			{
+				var tab = t;
+				<button class="chip @(Cabin.Tab == tab ? "selected" : "")" onclick=@( () => Show( tab ) ) onmouseover=@Hover>@Loc.T( $"cabin.tab.{tab.ToString().ToLowerInvariant()}" )</button>
+			}
+		</div>
+
+		@if ( Cabin.Tab == CabinTab.Flag )
+		{
+			<CabinFlagTab Cabin=@Cabin />
+		}
+		else
+		{
+			<CabinRewardTab Cabin=@Cabin />
+		}
+
+		<button class="menu-button" onclick=@Leave onmouseover=@Hover>@Loc.T( "menu.back" )</button>
+	</div>
+
+	<div class="views">
+		@if ( Cabin.Tab == CabinTab.Flag )
+		{
+			<button class="chip" onclick=@( () => Look( true ) ) onmouseover=@Hover>@Loc.T( "cabin.view.flag" )</button>
+		}
+		<button class="chip" onclick=@( () => Look( false ) ) onmouseover=@Hover>@Loc.T( "cabin.view.ship" )</button>
+	</div>
+
+	<CabinPlate Cabin=@Cabin />
+
+	@if ( Cabin.Leaving )
+	{
+		<div class="offer-backdrop">
+			<div class="card offer">
+				<label class="heading">@Loc.T( Cabin.Status == FlagStatus.Unsaved ? "cabin.leave.title" : "cabin.leave.title.unsaveable" )</label>
+				<label class="summary">@Loc.T( Cabin.Status switch { FlagStatus.TooClose => "cabin.flag.too_close", FlagStatus.EmblemLocked => "cabin.leave.locked", _ => "cabin.leave.text" } )</label>
+				<div class="actions">
+					<button class="menu-button" onclick=@Discard onmouseover=@Hover>@Loc.T( "cabin.leave.discard" )</button>
+					<button class="menu-button @(Cabin.Status == FlagStatus.Unsaved ? "" : "primary")" onclick=@Stay onmouseover=@Hover>@Loc.T( "cabin.leave.stay" )</button>
+					@if ( Cabin.Status == FlagStatus.Unsaved )
+					{
+						<button class="menu-button primary" onclick=@SaveAndLeave onmouseover=@Hover>@Loc.T( "cabin.leave.save" )</button>
+					}
+				</div>
+			</div>
+		</div>
+	}
+</root>
+
+@code
+{
+	[Parameter] public CabinState Cabin { get; set; }
+
+	/// <summary>The ship on show.</summary>
+	[Parameter] public ShipyardPreview Stage { get; set; }
+
+	/// <summary>The player leaves; nothing is left to ask.</summary>
+	[Parameter] public Action Closed { get; set; }
+
+	private const int RevealFrames = 4;
+	private int _moves = -1;
+	private int _reveal; // frames until what the keys selected is laid out and can be scrolled into view
+
+	/// <inheritdoc />
+	public override void Tick()
+	{
+		base.Tick();
+		if ( _moves != Cabin.Moves )
+		{
+			_moves = Cabin.Moves;
+			_reveal = RevealFrames;
+		}
+
+		var list = Descendants.FirstOrDefault( p => p.HasClass( "scroll" ) );
+		if ( _reveal > 0 && --_reveal == 0 )
+		{
+			ScrollList.Reveal( list, 0f, Cabin.Keyboard ? "focus" : "selected" );
+		}
+		else
+		{
+			ScrollList.Settle( list );
+		}
+	}
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Show( CabinTab tab )
+	{
+		UiSounds.Click();
+		Cabin.Show( tab );
+	}
+
+	private void Surprise()
+	{
+		UiSounds.Click();
+		Cabin.Surprise();
+	}
+
+	private void Look( bool atFlag )
+	{
+		UiSounds.Click();
+		CabinState.Look( Stage, atFlag );
+	}
+
+	private void Leave()
+	{
+		if ( Cabin.TryLeave() )
+		{
+			Closed?.Invoke(); // clicks
+		}
+		else
+		{
+			UiSounds.Click();
+		}
+	}
+
+	private void Stay()
+	{
+		UiSounds.Click();
+		Cabin.Stay();
+	}
+
+	private void Discard()
+	{
+		Cabin.Revert();
+		Closed?.Invoke();
+	}
+
+	private void SaveAndLeave()
+	{
+		Cabin.Save();
+		Closed?.Invoke();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Cabin?.Hash, Stage );
+}

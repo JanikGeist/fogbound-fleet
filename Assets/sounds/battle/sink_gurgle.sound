@@ -1,0 +1,1 @@
+{"UI":false,"Volume":"1","Pitch":"0.97,1.03","SelectionMode":"RandomExclusive","Sounds":["sounds/battle/sink_gurgle_01.vsnd","sounds/battle/sink_gurgle_02.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"Battle"},"__references":[],"__version":1}

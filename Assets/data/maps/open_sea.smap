@@ -1,0 +1,14 @@
+{
+  "Id": "open_sea",
+  "NameToken": "map.open_sea.name",
+  "Width": 10,
+  "Height": 10,
+  "Land": "..........\n..........\n..........\n..........\n..........\n..........\n..........\n..........\n..........\n..........",
+  "IslandPrefab": null,
+  "IslandStyle": 0,
+  "Landmark": 0,
+  "DefaultTimeOfDay": "midday",
+  "DefaultWeather": "clear",
+  "__references": [],
+  "__version": 0
+}

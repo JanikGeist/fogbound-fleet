@@ -1,0 +1,39 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* A player's title in its colour, with its ornament on both sides; nothing for an empty id. The parent sets the font size. *@
+<root class="tone-@(Title?.Tone ?? "plain")">
+	@if ( Title is { } title )
+	{
+		@if ( Ornament is { } before )
+		{
+			<EmblemImage Emblem=@before />
+		}
+		<label>@Loc.T( title.NameToken )</label>
+		@if ( Ornament is { } after )
+		{
+			<EmblemImage Emblem=@after />
+		}
+	}
+</root>
+
+@code
+{
+	/// <summary>Id of the title, or empty.</summary>
+	[Parameter] public string TitleId { get; set; }
+
+	private Reward Title => Rewards.Find( TitleId );
+
+	/// <summary>The emblem of that shape: the icon font only has an outlined star.</summary>
+	private string Ornament => Title?.Ornament switch
+	{
+		"stars" => "star",
+		"anchors" => "anchor",
+		_ => null,
+	};
+
+	protected override int BuildHash() => HashCode.Combine( TitleId, Loc.LanguageCode );
+}

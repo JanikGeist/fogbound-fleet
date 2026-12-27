@@ -1,0 +1,146 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The plate under the ship: the flag being made with Save, or the title or effect looked at. A reward the player lacks shows its price and Buy, or its
+   achievement. Every state is said in words. *@
+@{
+	var making = Cabin.Tab == CabinTab.Flag;
+	var status = Cabin.Status;
+	var locked = making ? (status == FlagStatus.EmblemLocked ? Cabin.Draft.EmblemReward : null) : (Cabin.Selected is { } seen && !Loadout.Owns( seen ) ? seen : null);
+	var asking = locked?.Item is { } asked && Cabin.Purchase.StatusOf( asked ) == ShopStatus.Asking;
+}
+<root class="@UiPalette.Css @SettingsStore.LargeUiCss">
+	@if ( making && !Cabin.Draft.IsNone )
+	{
+		<FlagImage class="design" Design=@Cabin.Draft />
+	}
+
+	<div class="info">
+		@if ( asking )
+		{
+			<PurchaseAsk Item=@locked.Item />
+		}
+		else if ( making )
+		{
+			<label class="section">@Loc.T( "cabin.flag.yours" )</label>
+			@switch ( status )
+			{
+				case FlagStatus.Saved:
+					<div class="line start good"><i>check</i><label class="strong">@Loc.T( "cabin.flag.saved" )</label></div>
+					<label class="hint">@Loc.T( Cabin.Draft.IsNone ? "cabin.flag.none.detail" : "cabin.flag.saved.detail" )</label>
+					break;
+				case FlagStatus.TooClose:
+					<label class="warn">@Loc.T( "cabin.flag.too_close" )</label>
+					break;
+				case FlagStatus.EmblemLocked:
+					<label class="strong">@Loc.T( "cabin.flag.trying", "Emblem", Loc.T( locked.NameToken ) )</label>
+					@if ( locked.Item is not null )
+					{
+						<label class="hint">@Loc.T( "cabin.flag.buy_first" )</label>
+					}
+					else
+					{
+						<div class="line start warn"><i>emoji_events</i><label>@RewardTexts.Achievement( locked )</label></div>
+						<label class="hint">@RewardTexts.HowTo( locked )</label>
+					}
+					break;
+				default:
+					<label class="strong">@Loc.T( "cabin.flag.unsaved" )</label>
+					@if ( Cabin.Draft.IsNone )
+					{
+						<label class="hint">@Loc.T( "cabin.flag.none.detail" )</label>
+					}
+					break;
+			}
+		}
+		else if ( Cabin.Tab == CabinTab.Title )
+		{
+			<label class="section">@Loc.T( "cabin.title.preview" )</label>
+			<div class="seat">
+				<FlagImage Design=@Loadout.Flag />
+				<div class="who">
+					<label class="player">@OnlineLobby.LocalName</label>
+					<TitleLine TitleId=@Cabin.Title />
+				</div>
+			</div>
+		}
+		else
+		{
+			<label class="section">@Loc.T( "cabin.effect.when" )</label>
+			<label class="name">@Loc.T( Cabin.Selected?.NameToken ?? "cabin.effect.none" )</label>
+			@if ( Cabin.Selected is { } effect )
+			{
+				<div class="line start"><button class="chip again" onclick=@( () => Play( effect.Id ) ) onmouseover=@Hover><i>replay</i><label>@Loc.T( "cabin.effect.again" )</label></button></div>
+			}
+		}
+	</div>
+
+	<div class="deal">
+		@if ( locked?.Item is { } item )
+		{
+			<PurchaseDeal Purchase=@Cabin.Purchase Item=@item />
+		}
+		else if ( making && status != FlagStatus.Saved )
+		{
+			<button class="menu-button @(status == FlagStatus.Unsaved ? "primary" : "disabled")" onclick=@Save onmouseover=@Hover>@Loc.T( "cabin.save" )</button>
+		}
+		else if ( locked is not null )
+		{
+			<label class="hint">@Loc.T( "cabin.comes_with" )</label>
+			<div class="line start"><i>emoji_events</i><label class="strong">@RewardTexts.Achievement( locked )</label></div>
+			<label class="hint">@RewardTexts.HowTo( locked )</label>
+		}
+		else if ( !making && Cabin.Selected is null )
+		{
+			<label class="hint">@Loc.T( Cabin.Tab == CabinTab.Title ? "cabin.title.none.detail" : "cabin.effect.none.detail" )</label>
+		}
+		else if ( !making && Cabin.SelectedId == Cabin.WornId )
+		{
+			<div class="line start good"><i>check</i><label class="strong">@Loc.T( Cabin.Tab == CabinTab.Title ? "cabin.title.worn" : "cabin.effect.worn" )</label></div>
+		}
+		else if ( !making )
+		{
+			<div class="line start good"><i>check</i><label class="strong">@Loc.T( "cabin.owned" )</label></div>
+			<button class="menu-button primary" onclick=@Wear onmouseover=@Hover>@Loc.T( Cabin.Tab == CabinTab.Title ? "cabin.title.wear" : "cabin.effect.wear" )</button>
+		}
+
+		@if ( making && status != FlagStatus.Saved && !asking )
+		{
+			<button class="menu-button" onclick=@Revert onmouseover=@Hover>@Loc.T( "cabin.revert" )</button>
+		}
+	</div>
+</root>
+
+@code
+{
+	[Parameter] public CabinState Cabin { get; set; }
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Save() => CabinState.Answer( Cabin.Save() );
+
+	private void Revert()
+	{
+		UiSounds.Click();
+		Cabin.Revert();
+	}
+
+	private void Wear()
+	{
+		UiSounds.Click();
+		Cabin.Wear();
+	}
+
+	private void Play( string effect )
+	{
+		UiSounds.Click();
+		VictoryEffects.Preview( effect );
+	}
+
+	protected override int BuildHash() => Cabin?.Hash ?? 0;
+}

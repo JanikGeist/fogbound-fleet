@@ -1,0 +1,103 @@
+@import "/UI/Styles/theme.scss";
+
+// Bottom right in placement, bottom left in battle (.left), as narrow as the fleet columns (BattlePanel: max 300px at 24px), so it
+// stays clear of the grid, the shot log (bottom right) and the subtitles (340px clear on both sides). Keys sit above what they do.
+ControlsHint {
+	position: absolute;
+	right: 24px;
+	bottom: 80px; // above the icon buttons (BattleUi .corner)
+	width: 300px;
+	@include card;
+	padding: 14px 16px 12px;
+	background-color: $panel-solid;
+	border-left: 2px solid $accent;
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+	font-family: $font;
+	color: $text;
+
+	// In battle the shot log has the right side, so the hint goes to the free bottom left.
+	&.left {
+		right: auto;
+		left: 24px;
+		bottom: 24px;
+	}
+
+	// The long briefing: smaller, wider where there is room, and it scrolls rather than leave the screen.
+	&.large-ui {
+		max-height: 86%;
+
+		&:not(.left) {
+			width: 340px;
+		}
+
+		.control-row {
+			padding: 3px 0;
+
+			.keys {
+				font-size: 12px;
+			}
+
+			.action {
+				font-size: 13px;
+			}
+		}
+	}
+
+	ControlsSection {
+		flex-shrink: 1;
+		min-height: 0;
+		overflow-y: scroll;
+	}
+
+	.hint-title,
+	.hint-foot {
+		flex-shrink: 0;
+	}
+
+	.hint-title {
+		font-size: 15px;
+		font-weight: 700;
+		letter-spacing: 2px;
+		text-transform: uppercase;
+		margin-bottom: 6px;
+	}
+
+	.control-row {
+		flex-direction: column;
+		align-items: flex-start;
+		padding: 4px 0;
+
+		.keys {
+			width: auto;
+			font-size: 13px;
+		}
+
+		.action {
+			font-size: 15px;
+		}
+	}
+
+	.hint-foot {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 10px;
+
+		.more {
+			font-size: 13px;
+			color: $muted;
+		}
+
+		.ok {
+			@include button;
+			padding: 6px 18px;
+			flex-shrink: 0;
+			margin-left: 8px;
+			white-space: nowrap;
+			font-size: 15px;
+			font-weight: 600;
+			border-color: $accent;
+			color: $accent;
+		}
+	}
+}

@@ -1,0 +1,131 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Orders;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* Controls page of the pause menu, always available: every mouse and keyboard control the game reads as symbols (ControlsList), and
+   the rules of fleet orders on a second tab. *@
+<root class="controls">
+	<div class="tabs">
+		<button class="tab @(_orders ? "" : "selected")" onclick=@( () => ShowTab( false ) )>@Loc.T( "controls.title" )</button>
+		<button class="tab @(_orders ? "selected" : "")" onclick=@( () => ShowTab( true ) )>@Loc.T( "controls.section.orders" )</button>
+	</div>
+
+	@if ( _orders )
+	{
+		<div class="orders">
+			@foreach ( var kind in FleetOrders.All )
+			{
+				<div class="order">
+					<div class="icon" style="background-image: url( ui/orders/@(kind.ToString().ToLowerInvariant()).png )"></div>
+					<label class="name">@BattlePanel.OrderName( kind )</label>
+					<label class="ship">@Loc.Ship( FleetOrders.ClassOf( kind ) )</label>
+				</div>
+			}
+		</div>
+		<div class="rules">
+			@for ( var i = 0; i < ControlsList.OrderRules.Length; i++ )
+			{
+				var rule = ControlsList.OrderRules[i];
+				<div class="rule">
+					<i>@RuleIcons[i]</i>
+					<div class="text">
+						<label class="name">@Loc.T( rule.Keys )</label>
+						<label class="desc">@Loc.T( rule.Action )</label>
+					</div>
+				</div>
+			}
+		</div>
+	}
+	else
+	{
+		<div class="columns">
+			@foreach ( var column in Columns )
+			{
+				<div class="column">
+					@foreach ( var section in column )
+					{
+						<div class="group">
+							<label class="group-title">@Loc.T( section.Title )</label>
+							@foreach ( var row in section.Rows )
+							{
+								<div class="control">
+									<label class="action">@Loc.T( row.Action )</label>
+									@foreach ( var glyph in row.Glyphs )
+									{
+										@if ( glyph.Kind == ControlsList.GlyphKind.Key )
+										{
+											<label class="cap">@TextOf( glyph )</label>
+										}
+										else if ( glyph.Kind == ControlsList.GlyphKind.Word )
+										{
+											<label class="word">@TextOf( glyph )</label>
+										}
+										else if ( glyph.Kind == ControlsList.GlyphKind.Arrows )
+										{
+											@foreach ( var arrow in ArrowIcons )
+											{
+												<div class="cap arrow"><i>@arrow</i></div>
+											}
+										}
+										else
+										{
+											<div class="mouse @glyph.Kind.ToString().ToLowerInvariant()">
+												<div class="left"></div>
+												<div class="right"></div>
+												<div class="wheel"></div>
+											</div>
+										}
+									}
+								</div>
+							}
+						</div>
+					}
+				</div>
+			}
+		</div>
+	}
+
+	<div class="spacer"></div>
+	<div class="actions">
+		<button class="pause-button" onclick=@Back>@Loc.T( "pause.back" )</button>
+	</div>
+</root>
+
+@code
+{
+	private static readonly ControlsList.Section[][] Columns =
+	{
+		new[] { ControlsList.Battle },
+		new[] { ControlsList.Camera, ControlsList.General },
+		new[] { ControlsList.Placement },
+	};
+
+	private static readonly string[] ArrowIcons = { "keyboard_arrow_left", "keyboard_arrow_up", "keyboard_arrow_down", "keyboard_arrow_right" };
+
+	/// <summary>One icon per line of <see cref="ControlsList.OrderRules"/>.</summary>
+	private static readonly string[] RuleIcons = { "swap_horiz", "lock_open", "hourglass_top", "bolt", "build", "visibility", "radar", "cottage" };
+
+	private bool _orders;
+
+	/// <summary>Called by the Back button.</summary>
+	public Action Closed { get; set; }
+
+	private static string TextOf( ControlsList.Glyph glyph ) => glyph.Text.Contains( '.' ) ? Loc.T( glyph.Text ) : glyph.Text;
+
+	private void ShowTab( bool orders )
+	{
+		UiSounds.Click();
+		_orders = orders;
+	}
+
+	private void Back()
+	{
+		UiSounds.Click();
+		Closed?.Invoke();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Loc.LanguageCode, _orders );
+}

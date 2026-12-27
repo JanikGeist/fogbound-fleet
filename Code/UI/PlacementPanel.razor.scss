@@ -1,0 +1,223 @@
+@import "/UI/Styles/theme.scss";
+
+PlacementPanel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+
+	.title {
+		position: absolute;
+		top: 24px;
+		left: 0;
+		right: 0;
+		flex-direction: column;
+		align-items: center;
+		text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+
+		label {
+			font-size: 30px;
+			font-weight: 700;
+			letter-spacing: 3px;
+			text-transform: uppercase;
+		}
+
+		.reason {
+			font-size: 22px;
+			letter-spacing: 1px;
+			margin-top: 4px;
+
+			&.bad {
+				color: $bad;
+			}
+
+			&.good {
+				color: $good;
+			}
+		}
+	}
+
+	.side {
+		position: absolute;
+		left: 24px;
+		top: 24px;
+		width: 270px;
+		flex-direction: column;
+
+		.tray {
+			margin-bottom: 12px;
+
+			.heading {
+				@include heading;
+			}
+
+			// One hut per emplacement the player may build.
+			.huts {
+				align-items: center;
+				gap: 6px;
+
+				label {
+					flex-grow: 1;
+				}
+
+				.hut {
+					font-size: 24px;
+					color: rgba(143, 163, 174, 0.4);
+
+					&.built {
+						color: $good;
+					}
+				}
+			}
+
+			.ship {
+				pointer-events: all;
+				cursor: pointer;
+				align-items: center;
+				padding: 6px 10px;
+				margin-bottom: 4px;
+				border: 1px solid transparent;
+				border-radius: 4px;
+				background-color: rgba(20, 40, 52, 0.55);
+
+				&:hover {
+					border-color: $accent;
+				}
+
+				&.selected {
+					border-color: $line;
+				}
+
+				&.focused,
+				&.held {
+					border-color: $accent;
+					background-color: rgba(60, 130, 160, 0.35);
+				}
+
+				.name {
+					flex-grow: 1;
+					font-size: 16px;
+					font-weight: 600;
+				}
+
+				// An emplacement: its name and what it does.
+				.text {
+					flex-grow: 1;
+					flex-direction: column;
+
+					.does {
+						font-size: 13px;
+						color: $muted;
+					}
+				}
+
+				.pips {
+					.pip {
+						width: 12px;
+						height: 12px;
+						margin-left: 3px;
+						border-radius: 2px;
+						background-color: $muted;
+					}
+				}
+
+				.mark {
+					width: 22px;
+					justify-content: flex-end;
+					font-size: 14px;
+					color: $muted;
+				}
+
+				&.placed {
+					.pip,
+					.mark {
+						background-color: transparent;
+						color: $good;
+					}
+
+					.pip {
+						background-color: $good;
+					}
+				}
+
+				&.held {
+					.pip {
+						background-color: $accent;
+					}
+
+					.mark {
+						color: $accent;
+					}
+				}
+			}
+		}
+
+		.card {
+			@include card;
+		}
+
+		.actions {
+			margin-bottom: 8px;
+
+			.button {
+				@include button;
+				flex-grow: 1;
+				flex-basis: 0;
+				height: 44px;
+				margin-right: 8px;
+				font-size: 24px;
+
+				&:last-child {
+					margin-right: 0;
+				}
+			}
+		}
+
+		.ready {
+			@include button;
+			margin-bottom: 10px;
+			font-weight: 600;
+		}
+
+		.hint {
+			font-size: 14px;
+			color: $text;
+			margin-bottom: 6px;
+			text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+
+			&.missing {
+				color: $muted;
+			}
+		}
+	}
+
+	.actions.disabled {
+		opacity: 0.4;
+		pointer-events: none;
+	}
+
+	// Colour-blind palettes (GDD §13): the same informative colours from theme.scss; the root carries palette-<name>.
+	&.palette-protanopia {
+		.title .reason.bad { color: $protanopia-bad; }
+		.title .reason.good { color: $protanopia-good; }
+		.side .tray .ship.placed .mark { color: $protanopia-good; }
+		.side .tray .huts .hut.built { color: $protanopia-good; }
+		.side .tray .ship.placed .pip { background-color: $protanopia-good; }
+	}
+	&.palette-deuteranopia {
+		.title .reason.bad { color: $deuteranopia-bad; }
+		.title .reason.good { color: $deuteranopia-good; }
+		.side .tray .ship.placed .mark { color: $deuteranopia-good; }
+		.side .tray .huts .hut.built { color: $deuteranopia-good; }
+		.side .tray .ship.placed .pip { background-color: $deuteranopia-good; }
+	}
+	&.palette-tritanopia {
+		.title .reason.bad { color: $tritanopia-bad; }
+		.title .reason.good { color: $tritanopia-good; }
+		.side .tray .ship.placed .mark { color: $tritanopia-good; }
+		.side .tray .huts .hut.built { color: $tritanopia-good; }
+		.side .tray .ship.placed .pip { background-color: $tritanopia-good; }
+	}
+}

@@ -1,0 +1,97 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* A themed dropdown for the menu: a field showing the chosen option and, while open, the list below it. Stateless: the owner keeps the
+   open row and the keyboard highlight, so mouse and keyboard (MenuRoot's setup navigation) drive the same state. *@
+<root class="@(Up ? "up" : "") @(IsOpen ? "open" : "") @(Focused ? "focused" : "")">
+	<div class="field" onclick=@( () => Toggled?.Invoke() ) onmouseover=@( () => UiSounds.Hover() )>
+		<label class="value">@SelectedLabel</label>
+		<div class="caret"></div>
+		@if ( !IsOpen && HintOf( Selected ) is { } chosen )
+		{
+			<div class="about"><label>@chosen</label></div>
+		}
+	</div>
+	@if ( IsOpen )
+	{
+		<div class="list">
+			@for ( var i = 0; i < Labels.Count; i++ )
+			{
+				var index = i;
+				<div class="option @(index == Selected ? "selected" : "") @(index == Highlight ? "highlight" : "")"
+					onclick=@( () => Picked?.Invoke( index ) ) onmouseover=@( () => Hovered?.Invoke( index ) )>
+					<div class="mark"></div>
+					<label>@Labels[index]</label>
+				</div>
+			}
+		</div>
+		@if ( HintOf( Highlight ) is { } hint )
+		{
+			<div class="about" style="top: @(47 + (38 * Highlight))px"><label>@hint</label></div>
+		}
+	}
+</root>
+
+@code
+{
+	/// <summary>Display text of every option, in order.</summary>
+	public IReadOnlyList<string> Labels { get; set; } = Array.Empty<string>();
+
+	/// <summary>
+	/// A short description of every option, or null. It shows beside the list for the highlighted option (mouse or keyboard), and for
+	/// the chosen one while the pointer rests on the closed field.
+	/// </summary>
+	public IReadOnlyList<string> Hints { get; set; }
+
+	/// <summary>Index of the chosen option (-1 for none).</summary>
+	public int Selected { get; set; } = -1;
+
+	/// <summary>Whether the list is showing.</summary>
+	public bool IsOpen { get; set; }
+
+	/// <summary>The list opens above the field (for a dropdown at the bottom of the screen).</summary>
+	public bool Up { get; set; }
+
+	/// <summary>Whether keyboard navigation is on this dropdown (draws the focus ring).</summary>
+	public bool Focused { get; set; }
+
+	/// <summary>Option under the keyboard (or pointer) while open.</summary>
+	public int Highlight { get; set; } = -1;
+
+	/// <summary>The field was clicked: open or close the list.</summary>
+	public Action Toggled { get; set; }
+
+	/// <summary>An option was clicked.</summary>
+	public Action<int> Picked { get; set; }
+
+	/// <summary>The pointer moved onto an option.</summary>
+	public Action<int> Hovered { get; set; }
+
+	private string SelectedLabel => Selected >= 0 && Selected < Labels.Count ? Labels[Selected] : "";
+
+	private string HintOf( int index ) => Hints is not null && index >= 0 && index < Hints.Count ? Hints[index] : null;
+
+	protected override int BuildHash()
+	{
+		var h = new HashCode();
+		h.Add( Selected );
+		h.Add( IsOpen );
+		h.Add( Up );
+		h.Add( Focused );
+		h.Add( Highlight );
+		foreach ( var label in Labels )
+		{
+			h.Add( label );
+		}
+
+		foreach ( var hint in Hints ?? Array.Empty<string>() )
+		{
+			h.Add( hint );
+		}
+
+		return h.ToHashCode();
+	}
+}

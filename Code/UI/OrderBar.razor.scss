@@ -1,0 +1,140 @@
+@import "/UI/Styles/theme.scss";
+
+// Bottom centre, below the grid. Between the fleet column width on the left and the shot log on the right.
+OrderBar {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 24px;
+	flex-direction: column;
+	align-items: center;
+	pointer-events: none;
+
+	.cards {
+		flex-direction: row;
+		gap: 8px;
+
+		&.waiting {
+			opacity: 0.6;
+		}
+
+		&.away {
+			opacity: 0;
+		}
+	}
+
+	.card {
+		position: relative;
+		width: 138px;
+		padding: 10px 8px 9px;
+		flex-direction: column;
+		align-items: center;
+		background-color: $panel-solid;
+		border: 1px solid $line;
+		border-radius: 6px;
+		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+		color: $text;
+		cursor: pointer;
+		pointer-events: all;
+
+		.key {
+			position: absolute;
+			left: 8px;
+			top: 5px;
+			font-size: 14px;
+			font-weight: 700;
+			color: $muted;
+		}
+
+		.icon {
+			width: 36px;
+			height: 36px;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+		}
+
+		.name {
+			margin-top: 4px;
+			font-size: 16px;
+			font-weight: 700;
+			white-space: nowrap;
+		}
+
+		.state {
+			font-size: 13px;
+			color: $good;
+			white-space: nowrap;
+		}
+
+		&:hover {
+			border-color: $accent;
+		}
+
+		&.weakened .state {
+			color: $warn;
+		}
+
+		// The order the tutorial asks for.
+		&.wanted {
+			border: 2px solid $accent;
+			background-color: rgba(28, 98, 128, 0.95);
+		}
+
+		&.aiming {
+			border: 2px solid $warn;
+			background-color: rgba(58, 50, 22, 0.96);
+		}
+
+		&.locked,
+		&.cooldown,
+		&.lost {
+			cursor: default;
+
+			.icon {
+				opacity: 0.35;
+			}
+
+			.name,
+			.state {
+				color: $muted;
+			}
+
+			&:hover {
+				border-color: $line;
+			}
+		}
+
+		&.lost {
+			.name {
+				text-decoration: line-through;
+			}
+
+			.state {
+				color: $bad;
+			}
+		}
+	}
+
+	&.palette-protanopia .card {
+		.state { color: $protanopia-good; }
+		&.weakened .state { color: $protanopia-warn; }
+		&.aiming { border-color: $protanopia-warn; }
+		&.lost .state { color: $protanopia-bad; }
+		&.locked .state, &.cooldown .state { color: $muted; }
+	}
+	&.palette-deuteranopia .card {
+		.state { color: $deuteranopia-good; }
+		&.weakened .state { color: $deuteranopia-warn; }
+		&.aiming { border-color: $deuteranopia-warn; }
+		&.lost .state { color: $deuteranopia-bad; }
+		&.locked .state, &.cooldown .state { color: $muted; }
+	}
+	&.palette-tritanopia .card {
+		.state { color: $tritanopia-good; }
+		&.weakened .state { color: $tritanopia-warn; }
+		&.aiming { border-color: $tritanopia-warn; }
+		&.lost .state { color: $tritanopia-bad; }
+		&.locked .state, &.cooldown .state { color: $muted; }
+	}
+}

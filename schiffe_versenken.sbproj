@@ -1,0 +1,45 @@
+{
+  "Title": "Fogbound Fleet",
+  "Type": "game",
+  "Org": "gamesandmore",
+  "OrgTitle": null,
+  "Ident": "fogbound_fleet",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "*.rules\n*.smap\n*.ship\n*.tod\n*.weather\nlocalization/*.json\nmodels/ships/*.vmdl\nmodels/orders/*.vmdl\nui/orders/*.png\nui/ships/*.png\nscenes/hunting ships in the fog.scene\nshaders/*.shader\nsounds/*.sound\nsounds/world/*.vsnd\nmodels/emplacements/*.vmdl",
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "MaxPlayers": 2,
+    "MinPlayers": 1,
+    "TickRate": 50,
+    "GameNetworkType": "Multiplayer",
+    "MapSelect": "Unrestricted",
+    "MapList": [
+      "facepunch.flatgrass"
+    ],
+    "RankType": "None",
+    "PerMapRanking": false,
+    "LeaderboardType": "None",
+    "CsProjName": "",
+    "StartupScene": "scenes/gathering the fleet.scene",
+    "RecommendedMinPlayers": 1,
+    "RecommendedMaxPlayers": 2,
+    "Coop": false,
+    "Versus": true,
+    "WorkshopTags": [
+      "Action",
+      "Arcade",
+      "Casual",
+      "Competitive",
+      "Strategy"
+    ],
+    "WorkshopId": 3861043210
+  }
+}

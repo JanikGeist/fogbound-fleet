@@ -1,0 +1,14 @@
+{
+  "Id": "strait",
+  "NameToken": "map.strait.name",
+  "Width": 12,
+  "Height": 12,
+  "Land": "............\n............\n.####..##...\n....#...##..\n............\n............\n............\n............\n..##...#....\n...##..####.\n............\n............",
+  "IslandPrefab": null,
+  "IslandStyle": 0,
+  "Landmark": 1,
+  "DefaultTimeOfDay": "dawn",
+  "DefaultWeather": "clear",
+  "__references": [],
+  "__version": 0
+}

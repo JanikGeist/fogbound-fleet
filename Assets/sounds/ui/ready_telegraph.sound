@@ -1,0 +1,1 @@
+{"UI":true,"Volume":"1","Pitch":"1,1","SelectionMode":"Random","Sounds":["sounds/ui/ready_telegraph_01.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"UI"},"__references":[],"__version":1}

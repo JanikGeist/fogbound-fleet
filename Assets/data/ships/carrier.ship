@@ -1,0 +1,8 @@
+{
+  "Id": "carrier",
+  "Length": 5,
+  "NameToken": "ship.carrier.name",
+  "Prefab": null,
+  "__references": [],
+  "__version": 0
+}

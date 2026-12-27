@@ -1,0 +1,228 @@
+@import "/UI/Styles/theme.scss";
+
+$tile: rgba(24, 48, 64, 0.6);
+
+ControlsPanel {
+	flex-direction: column;
+	gap: 24px;
+	width: 1320px;
+	max-width: 100%;
+	min-height: 640px; // the same size on both tabs
+	font-family: $font;
+	color: $text;
+
+	.tabs {
+		flex-direction: row;
+		flex-shrink: 0;
+		gap: 32px;
+		border-bottom: 1px solid $line;
+
+		.tab {
+			height: 48px;
+			align-items: center;
+			padding: 0 2px;
+			font-size: 22px;
+			font-weight: 600;
+			color: $muted;
+			border-bottom: 3px solid transparent;
+			cursor: pointer;
+			pointer-events: all;
+
+			&:hover {
+				color: $text;
+			}
+
+			&.selected {
+				color: $text;
+				border-bottom: 3px solid $accent;
+			}
+		}
+	}
+
+	.columns {
+		flex-direction: row;
+		gap: 48px;
+	}
+
+	.column {
+		flex-direction: column;
+		flex-grow: 1;
+		flex-basis: 0;
+		min-width: 0;
+		gap: 28px;
+	}
+
+	.group {
+		flex-direction: column;
+	}
+
+	.group-title {
+		margin-bottom: 6px;
+		font-size: 20px;
+		font-weight: 600;
+	}
+
+	.control {
+		flex-direction: row;
+		align-items: center;
+		min-height: 50px;
+		gap: 6px;
+		border-bottom: 1px solid rgba(160, 200, 215, 0.1);
+
+		.action {
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			margin-right: 10px;
+			font-size: 17px;
+		}
+	}
+
+	.cap {
+		min-width: 34px;
+		height: 34px;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		padding: 0 10px;
+		font-size: 16px;
+		font-weight: 600;
+		background-color: rgba(24, 48, 64, 0.95);
+		border: 1px solid rgba(150, 190, 215, 0.5);
+		border-bottom: 3px solid rgba(150, 190, 215, 0.5);
+		border-radius: 6px;
+
+		&.arrow {
+			padding: 0;
+			font-size: 20px;
+		}
+	}
+
+	.word {
+		flex-shrink: 0;
+		font-size: 15px;
+		color: $muted;
+	}
+
+	// A mouse drawn from boxes; the part to use is filled.
+	.mouse {
+		position: relative;
+		width: 26px;
+		height: 36px;
+		flex-shrink: 0;
+		border: 2px solid $text;
+		border-radius: 12px;
+		overflow: hidden;
+
+		.left, .right {
+			position: absolute;
+			top: 0;
+			width: 11px;
+			height: 13px;
+			border-bottom: 2px solid $text;
+		}
+
+		.left {
+			left: 0;
+		}
+
+		.right {
+			right: 0;
+		}
+
+		.wheel {
+			position: absolute;
+			left: 9px;
+			top: 5px;
+			width: 4px;
+			height: 9px;
+			border-radius: 2px;
+		}
+
+		&.mouseleft .left, &.mouseright .right, &.mousewheel .wheel {
+			background-color: $accent;
+		}
+	}
+
+	.orders {
+		flex-direction: row;
+		gap: 12px;
+
+		.order {
+			flex-direction: column;
+			align-items: center;
+			flex-grow: 1;
+			flex-basis: 0;
+			gap: 4px;
+			padding: 14px 10px;
+			background-color: $tile;
+			border-radius: 8px;
+		}
+
+		.icon {
+			width: 44px;
+			height: 44px;
+			background-size: contain;
+			background-position: center;
+			background-repeat: no-repeat;
+		}
+
+		.name {
+			font-size: 18px;
+			font-weight: 600;
+		}
+
+		.ship {
+			font-size: 15px;
+			color: #c5d3da;
+		}
+	}
+
+	.rules {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 12px;
+
+		.rule {
+			flex-direction: row;
+			align-items: flex-start;
+			width: 32.6%;
+			gap: 14px;
+			padding: 16px;
+			background-color: $tile;
+			border-radius: 8px;
+
+			i {
+				flex-shrink: 0;
+				font-size: 30px;
+				color: $accent;
+			}
+
+			.text {
+				flex-direction: column;
+				flex-shrink: 1;
+				min-width: 0;
+				gap: 2px;
+			}
+
+			.name {
+				font-size: 18px;
+				font-weight: 600;
+			}
+
+			.desc {
+				font-size: 16px;
+				color: #c5d3da;
+			}
+		}
+	}
+
+	.spacer {
+		flex-grow: 1;
+	}
+
+	.actions {
+		flex-direction: row;
+		flex-shrink: 0;
+	}
+}

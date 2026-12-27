@@ -1,0 +1,41 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Presentation;
+@using Schiffe.Game;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* One-time controls hint (bottom right, clear of the shot log and subtitles): shown until the player acknowledges it,
+   then never again (ProgressStore.MarkSeen). The full list stays in the pause menu's Controls page. *@
+<root class="controls-hint @SettingsStore.LargeUiCss">
+	<label class="hint-title">@Loc.T( Title )</label>
+	<ControlsSection Section=@( new ControlsList.Section( null, Rows ) ) />
+	<div class="hint-foot">
+		<label class="more">@Loc.T( "controls.hint.more" )</label>
+		<button class="ok" onclick=@Acknowledge>@Loc.T( "controls.hint.ok" )</button>
+	</div>
+</root>
+
+@code
+{
+	/// <summary>The hint's id (<see cref="Schiffe.Core.Progress.Hints"/>).</summary>
+	[Parameter] public string HintId { get; set; }
+
+	/// <summary>Token of the heading.</summary>
+	[Parameter] public string Title { get; set; } = "controls.title";
+
+	/// <summary>The controls listed.</summary>
+	[Parameter] public ControlsList.Row[] Rows { get; set; }
+
+	/// <summary>Called after the player acknowledged the hint.</summary>
+	public Action Acknowledged { get; set; }
+
+	private void Acknowledge()
+	{
+		UiSounds.Click();
+		ProgressStore.MarkSeen( HintId );
+		Acknowledged?.Invoke();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( HintId, Title, Rows, Loc.LanguageCode, SettingsStore.LargeUiCss );
+}

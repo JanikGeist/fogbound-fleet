@@ -1,0 +1,59 @@
+@import "/UI/Styles/theme.scss";
+
+OnlineBar {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 118px;
+	flex-direction: column;
+	align-items: center;
+	pointer-events: none;
+	text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+	gap: 4px;
+
+	.names {
+		font-size: 18px;
+		letter-spacing: 1px;
+		color: $muted;
+	}
+
+	.timer {
+		font-family: $mono;
+		font-size: 26px;
+		font-weight: 700;
+		color: $text;
+
+		&.urgent {
+			color: $warn;
+		}
+	}
+
+	.note {
+		font-size: 18px;
+		color: $accent;
+	}
+
+	.alert {
+		font-size: 20px;
+		font-weight: 600;
+		color: $bad;
+		padding: 6px 16px;
+		background-color: $panel-solid;
+		border: 1px solid $bad;
+		border-radius: 6px;
+	}
+
+	// Colour-blind palettes (GDD §13): the same informative colours from theme.scss; the root carries palette-<name>.
+	&.palette-protanopia {
+		.timer.urgent { color: $protanopia-warn; }
+		.alert { color: $protanopia-bad; border: 1px solid $protanopia-bad; }
+	}
+	&.palette-deuteranopia {
+		.timer.urgent { color: $deuteranopia-warn; }
+		.alert { color: $deuteranopia-bad; border: 1px solid $deuteranopia-bad; }
+	}
+	&.palette-tritanopia {
+		.timer.urgent { color: $tritanopia-warn; }
+		.alert { color: $tritanopia-bad; border: 1px solid $tritanopia-bad; }
+	}
+}

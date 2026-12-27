@@ -1,0 +1,71 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* What can be done about an item the player does not own: price and Buy, the question, or what is in the way. The plate around it styles it (Styles/plate.scss). *@
+@{
+	var left = (AnchorLedger.Balance ?? 0) - Item.Price;
+}
+<root>
+	@switch ( Purchase.StatusOf( Item ) )
+	{
+		case ShopStatus.Available:
+			<div class="line"><AnchorAmount class="price" Text=@AnchorTexts.Number( Item.Price ) /><div class="line"><label class="hint">@Loc.T( "shop.left" )</label><AnchorAmount Text=@AnchorTexts.Number( left ) /></div></div>
+			<button class="menu-button primary" onclick=@Ask onmouseover=@Hover>@Loc.T( "shop.buy" )</button>
+			break;
+		case ShopStatus.TooExpensive:
+			<div class="line"><AnchorAmount class="price" Text=@AnchorTexts.Number( Item.Price ) /><div class="line"><AnchorAmount Text=@AnchorTexts.Number( -left ) /><label class="bad">@Loc.T( "shop.missing" )</label></div></div>
+			<div class="track"><div class="fill" style="width: @((Item.Price + left) * 100 / Item.Price)%"></div></div>
+			<button class="menu-button disabled">@Loc.T( "shop.buy" )</button>
+			break;
+		case ShopStatus.Asking:
+			<div class="line">
+				<button class="menu-button" onclick=@Cancel onmouseover=@Hover>@Loc.T( "shop.cancel" )</button>
+				<button class="menu-button primary" onclick=@Confirm onmouseover=@Hover>@Loc.T( "shop.buy_now" )</button>
+			</div>
+			break;
+		case ShopStatus.BalanceUnknown:
+			<div class="line"><AnchorAmount class="price" Text=@AnchorTexts.Number( Item.Price ) /><label class="hint">@Loc.T( "shop.unknown" )</label></div>
+			<label class="hint">@Loc.T( "shop.unknown.detail" )</label>
+			<button class="menu-button disabled">@Loc.T( "shop.buy" )</button>
+			break;
+	}
+</root>
+
+@code
+{
+	[Parameter] public PurchaseState Purchase { get; set; }
+
+	/// <summary>The item, which the player does not own.</summary>
+	[Parameter] public ShopItem Item { get; set; }
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Ask() => Sound( Purchase.Ask( Item ) );
+
+	private void Confirm() => Sound( Purchase.Confirm() );
+
+	private void Cancel()
+	{
+		UiSounds.Click();
+		Purchase.Cancel();
+	}
+
+	private static void Sound( bool worked )
+	{
+		if ( worked )
+		{
+			UiSounds.Click();
+		}
+		else
+		{
+			UiSounds.Deny();
+		}
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Item, Purchase?.Hash );
+}

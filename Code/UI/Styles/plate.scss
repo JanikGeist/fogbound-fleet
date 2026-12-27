@@ -1,0 +1,121 @@
+// The panel under the ship in the menu: what a thing is on the left (.info), what can be done with it on the right (.deal). Import theme.scss first.
+@mixin plate {
+	position: absolute;
+	left: 640px;
+	right: 40px;
+	bottom: 32px;
+	min-height: 200px;
+	flex-direction: row;
+	align-items: center;
+	gap: 36px;
+	padding: 22px 28px;
+	background-color: rgba( 8, 22, 38, 0.86 );
+	border: 2px solid rgba( 150, 190, 215, 0.35 );
+	border-radius: 10px;
+	pointer-events: all;
+
+	.info {
+		flex-direction: column;
+		flex-grow: 1;
+		flex-shrink: 1;
+		gap: 6px;
+
+		.name {
+			font-size: 32px;
+			font-weight: 600;
+		}
+
+		.section {
+			margin-top: 0;
+		}
+	}
+
+	.deal {
+		flex-direction: column;
+		flex-shrink: 0;
+		width: 440px;
+		gap: 10px;
+	}
+
+	.line {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+
+		&.start {
+			justify-content: flex-start;
+		}
+
+		.menu-button {
+			flex-grow: 1;
+			flex-basis: 0;
+		}
+	}
+
+	.info .line {
+		justify-content: flex-start;
+	}
+
+	.menu-button {
+		font-size: 21px;
+		padding: 10px 16px;
+	}
+
+	.price {
+		font-size: 32px;
+	}
+
+	.hint {
+		font-size: 18px;
+		opacity: 0.8;
+	}
+
+	.strong {
+		font-size: 20px;
+		font-weight: 600;
+	}
+
+	i {
+		font-family: "Material Icons";
+		font-size: 24px;
+	}
+
+	.good, .warn, .bad {
+		font-size: 19px;
+	}
+
+	.good {
+		color: $good;
+	}
+
+	.warn {
+		color: $warn;
+	}
+
+	.bad {
+		color: $bad;
+	}
+
+	.track {
+		height: 8px;
+		border-radius: 4px;
+		background-color: rgba( 150, 190, 215, 0.25 );
+
+		.fill {
+			height: 100%;
+			border-radius: 4px;
+			background-color: $accent;
+		}
+	}
+
+	.info PurchaseAsk {
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	PurchaseDeal {
+		flex-direction: column;
+		gap: 10px;
+	}
+}

@@ -1,0 +1,80 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The Cabin's lists of titles and of victory effects: "none", then what the player has, what is sold and what comes with an achievement. *@
+<root class="scroll">
+	<button class="reward @(Cabin.SelectedId == "" ? "selected" : "")" onclick=@( () => Select( "" ) ) onmouseover=@Hover>
+		<label class="name none">@Loc.T( Kind == RewardKind.Title ? "cabin.title.none" : "cabin.effect.none" )</label>
+		<div class="space"></div>
+		@if ( Cabin.WornId == "" )
+		{
+			<div class="state"><i>check</i><label>@Loc.T( WornToken )</label></div>
+		}
+	</button>
+	@foreach ( var group in Cabin.Groups )
+	{
+		<CabinFold Category=@group.Id Name=@Loc.T( group.Name ) Value=@group.Rewards.Count.ToString() />
+		if ( CabinState.IsFolded( group.Id ) )
+		{
+			continue;
+		}
+
+		@foreach ( var r in group.Rewards )
+		{
+			var reward = r;
+			var id = reward.Id;
+			var locked = !Loadout.Owns( reward );
+			<button class="reward @(Cabin.SelectedId == id ? "selected" : "") @(locked ? "locked" : "")" onclick=@( () => Select( id ) ) onmouseover=@Hover>
+				@if ( locked )
+				{
+					<i class="lock">lock</i>
+				}
+				@if ( Kind == RewardKind.Title )
+				{
+					<TitleLine TitleId=@id />
+				}
+				else
+				{
+					<label class="name">@Loc.T( reward.NameToken )</label>
+				}
+				<div class="space"></div>
+				@if ( Cabin.WornId == id )
+				{
+					<div class="state"><i>check</i><label>@Loc.T( WornToken )</label></div>
+				}
+				else if ( locked && reward.Item is not { } )
+				{
+					<div class="state earn"><label>@RewardTexts.Achievement( reward )</label><i>emoji_events</i></div>
+				}
+				else if ( locked )
+				{
+					<AnchorAmount Text=@AnchorTexts.Number( reward.Item.Price ) />
+				}
+			</button>
+		}
+	}
+</root>
+
+@code
+{
+	[Parameter] public CabinState Cabin { get; set; }
+
+	private RewardKind Kind => Cabin.Tab == CabinTab.Title ? RewardKind.Title : RewardKind.Effect;
+
+	private string WornToken => Kind == RewardKind.Title ? "cabin.title.state" : "cabin.effect.state";
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Select( string id )
+	{
+		UiSounds.Click();
+		Cabin.Select( id );
+	}
+
+	protected override int BuildHash() => Cabin?.Hash ?? 0;
+}

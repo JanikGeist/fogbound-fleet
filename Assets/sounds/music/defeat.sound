@@ -1,0 +1,1 @@
+{"UI":true,"Volume":"1","Pitch":"1,1","SelectionMode":"Random","Sounds":["sounds/music/defeat.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"Music"},"__references":[],"__version":1}

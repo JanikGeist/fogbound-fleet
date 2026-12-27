@@ -1,0 +1,1 @@
+{"UI":true,"Volume":"1","Pitch":"1,1","SelectionMode":"RandomExclusive","Sounds":["sounds/voice/de/your_turn_01.vsnd","sounds/voice/de/your_turn_02.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"Voice"},"__references":[],"__version":1}

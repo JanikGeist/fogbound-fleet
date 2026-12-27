@@ -1,0 +1,10 @@
+// Paint of the submarine's Funnel part: neutral detail baked by tools/blender, coloured by the livery and camouflage (ShipView).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/ships/submarine/submarine_paint.png"
+	g_flPaintRoughness "0.450"
+	g_flPaintMetalness "0.350"
+}

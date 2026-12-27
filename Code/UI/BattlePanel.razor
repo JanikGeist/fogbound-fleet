@@ -1,0 +1,332 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Fleets;
+@using Schiffe.Core.Match;
+@using Schiffe.Core.Orders;
+@using Schiffe.Core.Rules;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* Battle HUD (GDD §6.2, §10): turn banner, both fleets' status and the chat-style shot log. Presented state only. *@
+<root class="battle @UiPalette.Css">
+	<div class="banner @(Director.IsPlayerTurn ? "you" : "enemy")">
+		@if ( Director.Phase == MatchPhase.Finished )
+		{
+			<label class="turn">@ResultTitle</label>
+		}
+		else if ( !IsTossing )
+		{
+			<label class="turn">@(Director.IsPlayerTurn ? Loc.T( "battle.hud.turn.you" ) : Loc.T( "battle.hud.turn.enemy" ))</label>
+			@if ( Director.IsPlayerTurn && Director.ShotsThisTurn > 1 )
+			{
+				<label class="sub">@Loc.T( "battle.hud.shots", "left", Director.ShotsThisTurn - Director.Picks.Count )</label>
+			}
+			@if ( AimLine is { } aimLine )
+			{
+				<label class="order you">@aimLine</label>
+				<label class="told">@Loc.T( KeysToken )</label>
+			}
+			else
+			{
+				@if ( Director.Notice is { } notice )
+				{
+				<label class="order @(notice.Attacker == MatchSession.HumanSeat ? "you" : "enemy")">@NoticeTitle( notice )</label>
+				@if ( NoticeText( notice ) is { } line )
+				{
+					<label class="told">@line</label>
+				}
+				@foreach ( var acted in ActedText( notice ) )
+				{
+					<label class="told">@acted</label>
+				}
+				}
+				@if ( Director.Mined is { } mined )
+				{
+					<label class="order @(mined == MatchSession.HumanSeat ? "enemy" : "you")">@Loc.T( mined == MatchSession.HumanSeat ? "emplacement.mined.you" : "emplacement.mined.enemy", "n", Emplacements.MineDelay )</label>
+				}
+			}
+		}
+	</div>
+
+	<div class="column left">
+		<div class="card own-fleet">
+			<label class="heading">@Loc.T( "battle.hud.fleet.own" )</label>
+			@foreach ( var row in OwnRows() )
+			{
+				<div class="row @(row.Sunk ? "sunk" : "") @(row.Class == PointedShip ? "pointed" : "")">
+					<label class="name">@Loc.Ship( row.Class )</label>
+					@if ( row.Quarter is { } q )
+					{
+						<label class="where">@NoteText( "you", q )</label>
+					}
+					<div class="pips">@for ( var n = 0; n < row.Length; n++ ) { <div class="pip @(n >= row.Length - row.Hits ? "hit" : "")"></div> }</div>
+				</div>
+			}
+			<label class="count">@Loc.T( "battle.hud.afloat", ("n", Feed.Afloat( MatchSession.HumanSeat )), ("total", Feed.Total) )</label>
+			@foreach ( var e in Shown( MatchSession.HumanSeat ) )
+			{
+				<div class="row">
+					<label class="name">@EmplacementName( e )</label>
+					<label class="where">@EmplacementState( e )</label>
+				</div>
+			}
+		</div>
+	</div>
+
+	@if ( ShowLog && Feed.Entries.Count > 0 )
+	{
+		<div class="log">
+			<div class="lines">
+				@foreach ( var (e, age) in LastEntries() )
+				{
+					<div class="entry @(e.Attacker == MatchSession.HumanSeat ? "you" : "enemy") @e.Outcome.ToString().ToLower()" style="opacity: @FadeFor( age )">
+						<label class="who">@Loc.T( e.Attacker == MatchSession.HumanSeat ? "battle.hud.log.you" : "battle.hud.log.enemy" )</label>
+						@if ( e.Emplacement is { } acting && e.Outcome != ShotOutcome.Destroyed )
+						{
+							<label class="order">@EmplacementView.NameOf( acting )</label>
+							<label class="result">@Loc.T( "emplacement.log.acted" )</label>
+						}
+						else if ( e.Order is { } given )
+						{
+							<label class="order">@OrderName( given )</label>
+							<label class="result">@OrderText( e )</label>
+						}
+						else
+						{
+							<label class="coord">@e.Target</label>
+							<label class="result">@OutcomeText( e )</label>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+
+	<div class="column right">
+		<div class="card enemy-fleet">
+			<label class="heading">@Loc.T( "battle.hud.fleet.enemy" )</label>
+			@if ( RevealsClasses )
+			{
+				@foreach ( var row in EnemyRows() )
+				{
+					<div class="row @(row.Sunk ? "sunk" : "")">
+						<label class="name">@Loc.Ship( row.Class )</label>
+						@if ( row.Quarter is { } q )
+						{
+							<label class="where">@NoteText( "enemy", q )</label>
+						}
+						<div class="pips">@for ( var n = 0; n < row.Length; n++ ) { <div class="pip"></div> }</div>
+					</div>
+				}
+			}
+			else
+			{
+				<div class="pips big">
+					@for ( var n = 0; n < Feed.Total; n++ )
+					{
+						<div class="pip @(n < Feed.Total - Feed.Afloat( MatchSession.AiSeat ) ? "gone" : "")"></div>
+					}
+				</div>
+			}
+			<label class="count">@Loc.T( "battle.hud.afloat", ("n", Feed.Afloat( MatchSession.AiSeat )), ("total", Feed.Total) )</label>
+			@if ( !RevealsClasses )
+			{
+				<label class="note">@Loc.T( "battle.hud.sunk.hidden" )</label>
+			}
+			@foreach ( var e in Shown( MatchSession.AiSeat ) )
+			{
+				<div class="row">
+					<label class="name">@($"{EmplacementName( e )} {e.Cell}")</label>
+					<label class="where">@EmplacementState( e )</label>
+				</div>
+			}
+			@if ( Hidden > 0 )
+			{
+				<label class="note">@Loc.T( "emplacement.hidden", "n", Hidden )</label>
+			}
+		</div>
+	</div>
+
+	@if ( Director.HasOrders && Director.Phase == MatchPhase.Battle && Director.Orders.Count > 0 )
+	{
+		<OrderBar Director=@Director />
+	}
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	/// <summary>Whether the shot log is open (the log icon of <c>BattleUi</c>).</summary>
+	[Parameter] public bool ShowLog { get; set; }
+
+	BattleFeed Feed => Director.Feed;
+
+	bool RevealsClasses => Director.Session.Rules.RevealOnSunk != RevealOnSunk.Nothing;
+
+	// The ship of the order card under the mouse, or of the order being aimed.
+	ShipClassId? PointedShip => Director.PointedOrder is { } kind ? FleetOrders.ClassOf( kind ) : null;
+
+	record Row( ShipClassId Class, int Length, bool Sunk, int Hits = 0, int? Quarter = null );
+
+	string ResultTitle => Loc.T( Director.Winner == MatchSession.HumanSeat ? "battle.result.victory" : "battle.result.defeat" );
+
+	IEnumerable<Row> OwnRows()
+	{
+		var ships = Director.Battlefield.OwnShips;
+		for ( var i = 0; i < ships.Count; i++ )
+		{
+			var ship = ships[i].Placement;
+			// Damage weakens the ship's order, so this mode shows it here too.
+			var hits = Director.HasOrders ? ship.Cells.Count( c => Feed.IsHit( MatchSession.HumanSeat, c ) ) : 0;
+			yield return new Row( ship.ClassId, ship.Length, ships[i].IsSunk, hits, Feed.QuarterOf( MatchSession.HumanSeat, ship.ClassId ) );
+		}
+	}
+
+	IEnumerable<Row> EnemyRows()
+	{
+		// Sunk classes are known from the presented shots; every ship of a class is struck off one at a time.
+		var sunk = Feed.SunkClasses( MatchSession.AiSeat ).ToList();
+		foreach ( var def in Director.Session.Rules.ExpandFleet() )
+		{
+			var hit = sunk.Remove( def.Id );
+			yield return new Row( def.Id, def.Length, hit, 0, Feed.QuarterOf( MatchSession.AiSeat, def.Id ) );
+		}
+	}
+
+	IReadOnlyList<ShownEmplacement> Shown( int seat ) => Director.Battlefield.EmplacementsOf( seat );
+
+	// At most: whether the enemy built the dummy is not known. Nothing is hidden once the match is over.
+	int Hidden => Director.Session.Emplacements.IsActive && Director.Session.FinalEnemyEmplacements.Count == 0 ? Emplacements.Total - Shown( MatchSession.AiSeat ).Count : 0;
+
+	static string EmplacementName( ShownEmplacement e ) => e.Kind is { } kind ? EmplacementView.NameOf( kind ) : Loc.T( "emplacement.unknown" );
+
+	static string EmplacementState( ShownEmplacement e ) =>
+		e.Destroyed ? Loc.T( e.Kind == EmplacementKind.Mine ? "emplacement.state.exploded" : "emplacement.state.destroyed" )
+		: e.Reload > 0 ? Loc.T( "emplacement.state.reload", "n", e.Reload )
+		: e.Kind is EmplacementKind.Dummy or EmplacementKind.Mine ? Loc.T( e.Seen ? "emplacement.state.seen" : "emplacement.state.hidden" )
+		: Loc.T( e.Kind is null ? "emplacement.state.unknown" : "emplacement.state.ready" );
+
+	// What the emplacements that acted did to the order.
+	static IEnumerable<string> ActedText( MatchDirector.OrderNotice n )
+	{
+		foreach ( var e in n.Acted?.Acting ?? System.Array.Empty<Emplacement>() )
+		{
+			var kind = e.Kind.ToString().ToLowerInvariant() + (n.IsShotDown && e.Kind == EmplacementKind.AntiAir ? ".scout" : "");
+			yield return Loc.T( $"emplacement.acted.{(n.Attacker == MatchSession.HumanSeat ? "enemy" : "you")}.{kind}" );
+		}
+	}
+
+	const int MaxLogLines = 8;
+
+	/// <summary>The newest lines, oldest first (newest at the bottom), with their age (0 = newest).</summary>
+	IEnumerable<(FeedEntry Entry, int Age)> LastEntries()
+	{
+		var entries = Feed.Entries;
+		var first = System.Math.Max( 0, entries.Count - MaxLogLines );
+		for ( var i = first; i < entries.Count; i++ )
+		{
+			yield return (entries[i], entries.Count - 1 - i);
+		}
+	}
+
+	static string FadeFor( int age ) => (1f - age * 0.1f).ToString( "0.0", System.Globalization.CultureInfo.InvariantCulture );
+
+	internal static string OrderName( OrderKind kind ) => Loc.T( $"order.{kind.ToString().ToLowerInvariant()}.name" );
+
+	static string Counted( string token, int n ) => n switch
+	{
+		0 => Loc.T( token + ".none" ),
+		1 => Loc.T( token + ".one" ),
+		_ => Loc.T( token, "n", n ),
+	};
+
+	// An order still running has no count yet (-1). Never an empty label: it would keep the text of the line that stood there before.
+	static string OrderText( FeedEntry e ) => e.Count == BattleFeed.ShotDown ? Loc.T( "emplacement.log.shotdown" ) : e.Count < 0 ? "…" : e.Order == OrderKind.SpotterPlane
+		? Loc.T( "order.log.found", "n", e.Count )
+		: Counted( "order.log.hits", e.Count );
+
+	private string KeysToken => Director.SelectedOrder == OrderKind.RapidFire ? "order.aim.keys.rapid" : Director.CanTurnOrder ? "order.aim.keys" : "order.aim.keys.fixed";
+
+	// What the order would do where it is aimed now.
+	private string AimLine
+	{
+		get
+		{
+			if ( Director.SelectedOrder is not { } kind )
+			{
+				return null;
+			}
+
+			if ( kind == OrderKind.RapidFire )
+			{
+				return Loc.T( "order.aim.rapid", "n", Director.RapidShots - Director.RapidMarks.Count );
+			}
+
+			if ( Director.AimedOrder is not { } aimed )
+			{
+				return OrderName( kind );
+			}
+
+			var n = Director.AimedCells.Cells;
+			if ( kind is OrderKind.AirStrike or OrderKind.Torpedo )
+			{
+				var line = (aimed.Rotation & 1) == 0 ? Schiffe.Presentation.FloatGridMath.RowLabel( aimed.Aim.Y ) : Schiffe.Presentation.FloatGridMath.ColumnLabel( aimed.Aim.X );
+				var text = Loc.T( $"order.aim.edge.{aimed.Rotation & 3}", ("line", line), ("n", n) );
+				return kind == OrderKind.Torpedo ? $"{text} · {Loc.T( "order.aim.stop" )}" : text;
+			}
+
+			return Loc.T( "order.aim.line", ("name", OrderName( kind )), ("n", n) );
+		}
+	}
+
+	static string NoticeTitle( MatchDirector.OrderNotice n ) =>
+		Loc.T( n.Attacker == MatchSession.HumanSeat ? "order.given.you" : "order.given.enemy", "order", OrderName( n.Kind ) );
+
+	// What the order means for the player: the count of their own scan first, then the quarter it gave away.
+	string NoticeText( MatchDirector.OrderNotice n )
+	{
+		if ( n.Found is { } found && n.Attacker == MatchSession.HumanSeat )
+		{
+			return Counted( "order.scan.result", found );
+		}
+
+		var side = n.Attacker == MatchSession.HumanSeat ? "you" : "enemy";
+		return n.Quarter is not { } q ? null : Quarters.LevelOf( q ) == 1
+			? Loc.T( $"order.lies.{side}.{q}", "ship", Loc.Ship( FleetOrders.ClassOf( n.Kind ) ) )
+			: Loc.T( $"order.lies.{side}.area", ("ship", Loc.Ship( FleetOrders.ClassOf( n.Kind ) )), ("area", AreaText( q )) );
+	}
+
+	string NoteText( string side, int area ) => Quarters.LevelOf( area ) == 1 ? Loc.T( $"order.note.{side}.{area}" ) : Loc.T( $"order.note.{side}.area", "area", AreaText( area ) );
+
+	// First and last cell, e.g. A1–C5: a half of a quarter has no short name.
+	string AreaText( int area )
+	{
+		var (o, w, h) = Quarters.Area( area, Director.Session.Grid );
+		return $"{o}–{o.Offset( w - 1, h - 1 )}";
+	}
+
+	string OutcomeText( FeedEntry e )
+	{
+		return e.Outcome switch
+		{
+			ShotOutcome.Miss => Loc.T( "battle.outcome.miss" ),
+			ShotOutcome.Hit => Loc.T( "battle.outcome.hit" ),
+			ShotOutcome.Destroyed when e.Emplacement is { } gone => $"× {EmplacementView.NameOf( gone )}",
+			ShotOutcome.Mine => Loc.T( "emplacement.mine.name" ),
+			_ => e.SunkClass is { } c ? Loc.T( "battle.outcome.sunk.ship", "ship", Loc.Ship( c ) ) : Loc.T( "battle.outcome.sunk" ),
+		};
+	}
+
+	/// <summary>The coin is in the air: whose turn it is stays open until it has landed.</summary>
+	private static bool IsTossing => CoinFlipStep.Current is { Landed: false };
+
+	protected override int BuildHash()
+	{
+		var d = Director;
+		return HashCode.Combine( d.Phase, d.CurrentSeat, d.Picks.Count, HashCode.Combine( Feed.Version, d.Battlefield.EmplacementVersion, IsTossing ), ShowLog,
+			HashCode.Combine( d.Winner, d.ShotsThisTurn, Loc.LanguageCode, UiPalette.Css, HashCode.Combine( d.Notice, d.Mined ), HashCode.Combine( d.Orders.Count, OrderBar.HashOf( d.PointedOrder ), OrderBar.HashOf( d.SelectedOrder ), d.AimedOrder, d.RapidMarks.Count, d.CanTurnOrder ) ) );
+	}
+}

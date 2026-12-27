@@ -1,0 +1,232 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Settings;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* Settings screen (GDD §9, §13): edits the player's GameSettings and saves them on every change (SettingsStore). Used by the main menu and the battle's pause menu. *@
+<root class="settings">
+	<div class="top">
+		<label class="heading">@Loc.T( "menu.settings.title" )</label>
+		<button class="reset" onclick=@Reset onmouseover=@Hover><i>restart_alt</i><label>@Loc.T( "settings.reset" )</label></button>
+	</div>
+
+	<div class="columns">
+		<div class="column">
+			<label class="section">@Loc.T( "settings.section.audio" )</label>
+			@foreach ( var (token, value, set) in Volumes() )
+			{
+				<div class="row">
+					<label class="row-label">@Loc.T( token )</label>
+					<div class="slider" onmousedown=@( ( PanelEvent e ) => Scrub( e, set ) ) onmousemove=@( ( PanelEvent e ) => Scrub( e, set ) )>
+						<div class="fill" style="width: @( (int)(value * 100) )%;"></div>
+					</div>
+					<label class="value">@( (int)MathF.Round( value * 100 ) ) %</label>
+				</div>
+			}
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.subtitles" )</label>
+				<div class="chips">
+					<button class="chip @(!S.Subtitles ? "selected" : "")" onclick=@( () => Pick( () => S.Subtitles = false ) ) onmouseover=@Hover>@Loc.T( "settings.off" )</button>
+					<button class="chip @(S.Subtitles ? "selected" : "")" onclick=@( () => Pick( () => S.Subtitles = true ) ) onmouseover=@Hover>@Loc.T( "settings.on" )</button>
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.captions" )</label>
+				<div class="chips">
+					<button class="chip @(!S.Captions ? "selected" : "")" onclick=@( () => Pick( () => S.Captions = false ) ) onmouseover=@Hover>@Loc.T( "settings.off" )</button>
+					<button class="chip @(S.Captions ? "selected" : "")" onclick=@( () => Pick( () => S.Captions = true ) ) onmouseover=@Hover>@Loc.T( "settings.on" )</button>
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.mono_audio" )</label>
+				<div class="chips">
+					<button class="chip @(!S.MonoAudio ? "selected" : "")" onclick=@( () => Pick( () => S.MonoAudio = false ) ) onmouseover=@Hover>@Loc.T( "settings.off" )</button>
+					<button class="chip @(S.MonoAudio ? "selected" : "")" onclick=@( () => Pick( () => S.MonoAudio = true ) ) onmouseover=@Hover>@Loc.T( "settings.on" )</button>
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.dynamic_range" )</label>
+				<div class="chips">
+					@foreach ( var v in Enum.GetValues<DynamicRange>() )
+					{
+						<button class="chip @(S.DynamicRange == v ? "selected" : "")" onclick=@( () => Pick( () => S.DynamicRange = v ) ) onmouseover=@Hover>@Loc.T( $"settings.dynamic_range.{v.ToString().ToLowerInvariant()}" )</button>
+					}
+				</div>
+			</div>
+
+			<label class="section">@Loc.T( "settings.section.language" )</label>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.language" )</label>
+				<div class="chips">
+					@foreach ( var code in GameSettings.SupportedLanguages )
+					{
+						<button class="chip @(S.Language == code ? "selected" : "")" onclick=@( () => Pick( () => S.Language = code ) ) onmouseover=@Hover>@Loc.LanguageName( code )</button>
+					}
+				</div>
+			</div>
+		</div>
+
+		<div class="column">
+			<label class="section">@Loc.T( "settings.section.display" )</label>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.cinematics" )</label>
+				<div class="chips">
+					@foreach ( var v in Enum.GetValues<CinematicsLevel>() )
+					{
+						<button class="chip @(S.Cinematics == v ? "selected" : "")" onclick=@( () => Pick( () => S.Cinematics = v ) ) onmouseover=@Hover>@Loc.T( $"settings.cinematics.{v.ToString().ToLowerInvariant()}" )</button>
+					}
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.launch_camera" )</label>
+				<div class="chips">
+					<button class="chip @(!S.LaunchCamera ? "selected" : "")" onclick=@( () => Pick( () => S.LaunchCamera = false ) ) onmouseover=@Hover>@Loc.T( "settings.off" )</button>
+					<button class="chip @(S.LaunchCamera ? "selected" : "")" onclick=@( () => Pick( () => S.LaunchCamera = true ) ) onmouseover=@Hover>@Loc.T( "settings.on" )</button>
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.layout" )</label>
+				<div class="chips">
+					@foreach ( var v in Enum.GetValues<BattlefieldLayout>() )
+					{
+						<button class="chip @(S.BattlefieldLayout == v ? "selected" : "")" onclick=@( () => Pick( () => S.BattlefieldLayout = v ) ) onmouseover=@Hover>@Loc.T( $"settings.layout.{v.ToString().ToLowerInvariant()}" )</button>
+					}
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.fog" )</label>
+				<div class="chips">
+					@foreach ( var v in Enum.GetValues<FogDensity>() )
+					{
+						<button class="chip @(S.FogDensity == v ? "selected" : "")" onclick=@( () => Pick( () => S.FogDensity = v ) ) onmouseover=@Hover>@Loc.T( $"settings.fog.{v.ToString().ToLowerInvariant()}" )</button>
+					}
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.graphics" )</label>
+				<div class="chips">
+					@foreach ( var v in Enum.GetValues<GraphicsQuality>() )
+					{
+						<button class="chip @(S.GraphicsQuality == v ? "selected" : "")" onclick=@( () => Pick( () => S.GraphicsQuality = v ) ) onmouseover=@Hover>@Loc.T( $"settings.graphics.{v.ToString().ToLowerInvariant()}" )</button>
+					}
+				</div>
+			</div>
+			<label class="section">@Loc.T( "settings.section.accessibility" )</label>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.contrast" )</label>
+				<div class="chips">
+					<button class="chip @(!S.HighContrastGrid ? "selected" : "")" onclick=@( () => Pick( () => S.HighContrastGrid = false ) ) onmouseover=@Hover>@Loc.T( "settings.off" )</button>
+					<button class="chip @(S.HighContrastGrid ? "selected" : "")" onclick=@( () => Pick( () => S.HighContrastGrid = true ) ) onmouseover=@Hover>@Loc.T( "settings.on" )</button>
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.palette" )</label>
+				<div class="chips">
+					@foreach ( var v in Enum.GetValues<ColourBlindPalette>() )
+					{
+						<button class="chip @(S.ColourBlindPalette == v ? "selected" : "")" onclick=@( () => Pick( () => S.ColourBlindPalette = v ) ) onmouseover=@Hover>@Loc.T( $"settings.palette.{v.ToString().ToLowerInvariant()}" )</button>
+					}
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.reduce_motion" )</label>
+				<div class="chips">
+					<button class="chip @(!S.ReduceMotion ? "selected" : "")" onclick=@( () => Pick( () => S.ReduceMotion = false ) ) onmouseover=@Hover>@Loc.T( "settings.off" )</button>
+					<button class="chip @(S.ReduceMotion ? "selected" : "")" onclick=@( () => Pick( () => S.ReduceMotion = true ) ) onmouseover=@Hover>@Loc.T( "settings.on" )</button>
+				</div>
+			</div>
+			<div class="row">
+				<label class="row-label">@Loc.T( "settings.ui_scale" )</label>
+				<div class="chips">
+					@foreach ( var scale in UiScales )
+					{
+						<button class="chip @(MathF.Abs( S.UiScale - scale ) < 0.01f ? "selected" : "")" onclick=@( () => Pick( () => S.UiScale = scale ) ) onmouseover=@Hover>@( (int)MathF.Round( scale * 100 ) ) %</button>
+					}
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="actions">
+		<button class="menu-button" onclick=@Back onmouseover=@Hover>@Loc.T( "menu.back" )</button>
+	</div>
+</root>
+
+@code
+{
+	private static readonly float[] UiScales = { GameSettings.MinUiScale, 1f, GameSettings.MaxUiScale };
+
+	/// <summary>Called by the Back button.</summary>
+	public Action Closed { get; set; }
+
+	private static GameSettings S => SettingsStore.Current;
+
+	private static IEnumerable<(string Token, float Value, Action<float> Set)> Volumes()
+	{
+		var s = S;
+		yield return ("audio.bus.master", s.MasterVolume, v => s.MasterVolume = v);
+		yield return ("audio.bus.music", s.MusicVolume, v => s.MusicVolume = v);
+		yield return ("audio.bus.voice", s.VoiceVolume, v => s.VoiceVolume = v);
+		yield return ("audio.bus.effects", s.EffectsVolume, v => s.EffectsVolume = v);
+		yield return ("audio.bus.ui", s.UiVolume, v => s.UiVolume = v);
+	}
+
+	protected override int BuildHash()
+	{
+		var s = S;
+		var h = new HashCode();
+		h.Add( s.MasterVolume ); h.Add( s.MusicVolume ); h.Add( s.VoiceVolume ); h.Add( s.EffectsVolume ); h.Add( s.UiVolume );
+		h.Add( s.Cinematics ); h.Add( s.LaunchCamera ); h.Add( s.BattlefieldLayout ); h.Add( s.FogDensity ); h.Add( s.GraphicsQuality ); h.Add( s.HighContrastGrid ); h.Add( s.ReduceMotion ); h.Add( s.UiScale );
+		h.Add( s.ColourBlindPalette ); h.Add( s.Subtitles ); h.Add( s.Captions ); h.Add( s.MonoAudio ); h.Add( s.DynamicRange ); h.Add( s.Language );
+		h.Add( Loc.LanguageCode );
+		return h.ToHashCode();
+	}
+
+	private void Scrub( PanelEvent e, Action<float> set )
+	{
+		if ( e is not MousePanelEvent m || e.This is null )
+		{
+			return;
+		}
+
+		if ( e.Name != "onmousedown" && !Input.Down( "Attack1" ) )
+		{
+			return;
+		}
+
+		var width = m.This.Box.Rect.Width;
+		if ( width <= 0f )
+		{
+			return;
+		}
+
+		var v = MathF.Round( Math.Clamp( m.LocalPosition.x / width, 0f, 1f ) * 20f ) / 20f; // 5 % steps
+		set( v );
+		SettingsStore.Commit();
+		UiSounds.Hover();
+	}
+
+	private void Pick( Action change )
+	{
+		UiSounds.Click();
+		change();
+		SettingsStore.Commit();
+	}
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Back()
+	{
+		UiSounds.Click();
+		Closed?.Invoke();
+	}
+
+	private void Reset()
+	{
+		UiSounds.Click();
+		SettingsStore.Reset();
+	}
+}

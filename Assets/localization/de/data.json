@@ -1,0 +1,21 @@
+{
+	"ship.carrier.name": "Flugzeugträger",
+	"ship.battleship.name": "Schlachtschiff",
+	"ship.cruiser.name": "Kreuzer",
+	"ship.submarine.name": "U-Boot",
+	"ship.destroyer.name": "Zerstörer",
+	"rules.classic.name": "Klassisch",
+	"rules.classic.desc": "Ein Schuss pro Zug. Finde und versenke alle fünf Schiffe, bevor der Gegner deine versenkt.",
+	"rules.full_fleet.name": "Volle Flotte",
+	"rules.full_fleet.desc": "Zehn Schiffe pro Seite, die sich nicht berühren dürfen. Nach einem Treffer schießt du noch einmal.",
+	"rules.salvo.name": "Salvo",
+	"rules.salvo.desc": "Du feuerst einen Schuss für jedes deiner Schiffe, das noch schwimmt. Jedes verlorene Schiff kostet dich Feuerkraft.",
+	"rules.fleet_orders.name": "Flottenbefehle",
+	"rules.fleet_orders.desc": "Wie Klassisch, aber jedes Schiff hat einen eigenen Befehl, etwa Luftangriff oder Torpedo. Der erste Treffer schaltet sie frei.",
+	"map.open_sea.name": "Offene See",
+	"map.archipelago.name": "Inselgruppe",
+	"map.atoll.name": "Atoll",
+	"map.strait.name": "Meerenge",
+	"map.drift_ice.name": "Treibeis",
+	"map.three_brothers.name": "Drei Brüder"
+}

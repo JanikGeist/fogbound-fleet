@@ -1,0 +1,263 @@
+@import "/UI/Styles/theme.scss";
+
+BattlePanel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+
+	.banner {
+		position: absolute;
+		top: 24px;
+		left: 0;
+		right: 0;
+		flex-direction: column;
+		align-items: center;
+		text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+
+		.turn {
+			font-size: 32px;
+			font-weight: 700;
+			letter-spacing: 3px;
+			text-transform: uppercase;
+		}
+
+		.sub {
+			font-size: 18px;
+			color: $muted;
+			margin-top: 2px;
+		}
+
+		.told {
+			font-size: 18px;
+			margin-top: 2px;
+			color: $text;
+		}
+
+		.order {
+			font-size: 22px;
+			font-weight: 700;
+			margin-top: 4px;
+
+			&.you {
+				color: $accent;
+			}
+
+			&.enemy {
+				color: $warn;
+			}
+		}
+
+		&.you .turn {
+			color: $accent;
+		}
+
+		&.enemy .turn {
+			color: $warn;
+		}
+	}
+
+	.column {
+		position: absolute;
+		top: 48px;
+		width: 22%;
+		min-width: 200px;
+		max-width: 300px;
+		flex-direction: column;
+
+		&.left {
+			left: 24px;
+		}
+
+		&.right {
+			right: 24px;
+		}
+
+		.card {
+			@include card;
+			margin-bottom: 12px;
+			padding: 12px 14px;
+			box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+
+			.heading {
+				@include heading;
+			}
+
+			.row {
+				justify-content: space-between;
+				align-items: center;
+				padding: 3px 0;
+
+				.name {
+					font-size: 16px;
+				}
+
+				.where {
+					flex-grow: 1;
+					margin-left: 8px;
+					font-size: 13px;
+					font-weight: 600;
+					color: $warn;
+				}
+
+				// The ship an order card points at. The bar on the left says it without the colour.
+				&.pointed {
+					margin: 0 -8px;
+					padding: 3px 8px 3px 5px;
+					border-left: 3px solid $warn;
+					border-radius: 3px;
+					background-color: rgba(255, 255, 255, 0.12);
+
+					.name {
+						font-weight: 700;
+					}
+				}
+
+				&.sunk .name {
+					color: $muted;
+					text-decoration: line-through;
+				}
+
+				&.sunk .pip {
+					background-color: $bad;
+					opacity: 0.6;
+				}
+			}
+
+			.pips {
+				.pip {
+					width: 12px;
+					height: 12px;
+					margin-left: 3px;
+					border-radius: 2px;
+					background-color: $good;
+
+					// Damage: hollow, so it reads without the colour.
+					&.hit {
+						background-color: rgba(0, 0, 0, 0.2);
+						border: 2px solid $bad;
+					}
+				}
+
+				&.big {
+					margin-bottom: 4px;
+
+					.pip {
+						width: 26px;
+						height: 14px;
+					}
+
+					.pip.gone {
+						background-color: $bad;
+						opacity: 0.6;
+					}
+				}
+			}
+
+			.count {
+				font-size: 14px;
+				color: $muted;
+				margin-top: 8px;
+				padding-top: 8px;
+				border-top: 1px solid $line;
+			}
+
+			.note {
+				font-size: 13px;
+				color: $muted;
+				margin-top: 4px;
+			}
+		}
+	}
+
+	// Chat-style shot log, bottom right above the icon buttons (BattleUi .corner); the subtitles keep clear of it (SubtitlePanel side margins).
+	.log {
+		position: absolute;
+		right: 24px;
+		bottom: 80px;
+		width: 260px;
+		flex-direction: column;
+		pointer-events: none;
+
+		.lines {
+			flex-direction: column;
+			padding: 4px 8px;
+			border-radius: 4px;
+			background-color: rgba(8, 18, 26, 0.5);
+		}
+
+		.entry {
+			padding: 1px 0;
+			font-size: 15px;
+			text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+
+			.who {
+				width: 62px;
+				color: $muted;
+			}
+
+			.coord {
+				width: 42px;
+			}
+
+			.order {
+				margin-right: 8px;
+				font-weight: 600;
+			}
+
+			&.you .who {
+				color: $accent;
+			}
+
+			&.hit .result,
+			&.sunk .result {
+				color: $bad;
+			}
+
+			&.sunk .result {
+				font-weight: 700;
+			}
+
+			&.miss .result {
+				color: $muted;
+			}
+		}
+	}
+
+	// Colour-blind palettes (GDD §13): the same informative colours from theme.scss; the root carries palette-<name>.
+	&.palette-protanopia {
+		.banner.you .turn { color: $protanopia-accent; }
+		.banner.enemy .turn, .banner .order.enemy, .column .card .row .where { color: $protanopia-warn; }
+		.banner .order.you { color: $protanopia-accent; }
+		.column .card .row.pointed { border-left-color: $protanopia-warn; }
+		.column .card .row.sunk .pip { background-color: $protanopia-bad; }
+		.column .card .pips .pip { background-color: $protanopia-good; }
+		.column .card .pips .pip.hit { background-color: rgba(0, 0, 0, 0.2); border-color: $protanopia-bad; }
+		.column .card .pips.big .pip.gone { background-color: $protanopia-bad; }
+		.log .entry.hit .result, .log .entry.sunk .result { color: $protanopia-bad; }
+	}
+	&.palette-deuteranopia {
+		.banner.you .turn { color: $deuteranopia-accent; }
+		.banner.enemy .turn, .banner .order.enemy, .column .card .row .where { color: $deuteranopia-warn; }
+		.banner .order.you { color: $deuteranopia-accent; }
+		.column .card .row.pointed { border-left-color: $deuteranopia-warn; }
+		.column .card .row.sunk .pip { background-color: $deuteranopia-bad; }
+		.column .card .pips .pip { background-color: $deuteranopia-good; }
+		.column .card .pips .pip.hit { background-color: rgba(0, 0, 0, 0.2); border-color: $deuteranopia-bad; }
+		.column .card .pips.big .pip.gone { background-color: $deuteranopia-bad; }
+		.log .entry.hit .result, .log .entry.sunk .result { color: $deuteranopia-bad; }
+	}
+	&.palette-tritanopia {
+		.banner.you .turn { color: $tritanopia-accent; }
+		.banner.enemy .turn, .banner .order.enemy, .column .card .row .where { color: $tritanopia-warn; }
+		.banner .order.you { color: $tritanopia-accent; }
+		.column .card .row.pointed { border-left-color: $tritanopia-warn; }
+		.column .card .row.sunk .pip { background-color: $tritanopia-bad; }
+		.column .card .pips .pip { background-color: $tritanopia-good; }
+		.column .card .pips .pip.hit { background-color: rgba(0, 0, 0, 0.2); border-color: $tritanopia-bad; }
+		.column .card .pips.big .pip.gone { background-color: $tritanopia-bad; }
+		.log .entry.hit .result, .log .entry.sunk .result { color: $tritanopia-bad; }
+	}
+}

@@ -1,0 +1,27 @@
+@using Sandbox;
+@using Sandbox.UI;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* One titled group of controls: keys on the left, what they do on the right. *@
+<root class="controls-section">
+	@if ( Section.Title is not null )
+	{
+		<label class="section-title">@Loc.T( Section.Title )</label>
+	}
+	@foreach ( var row in Section.Rows ?? System.Array.Empty<ControlsList.Row>() )
+	{
+		<div class="control-row">
+			<label class="keys">@Loc.T( row.Keys )</label>
+			<label class="action">@Loc.T( row.Action )</label>
+		</div>
+	}
+</root>
+
+@code
+{
+	/// <summary>The group shown.</summary>
+	[Parameter] public ControlsList.Section Section { get; set; }
+
+	protected override int BuildHash() => HashCode.Combine( Section.Title, Section.Rows, Loc.LanguageCode );
+}

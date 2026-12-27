@@ -1,0 +1,870 @@
+MenuRoot {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	font-family: Poppins;
+	color: #e8f0f6;
+	pointer-events: all;
+
+	// Catches a click beside an open dropdown list and closes it (under everything else).
+	.scrim {
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+	}
+
+	.title-block {
+		flex-direction: column;
+		align-items: center;
+		margin-bottom: 36px;
+		text-shadow: 0px 3px 14px rgba( 0, 10, 25, 0.8 );
+
+		.title {
+			font-size: 72px;
+			font-weight: 700;
+			letter-spacing: 4px;
+		}
+
+		// "Fogbound Fleet": the weight is on Fogbound, Fleet sits under it as a small, wide-spaced word (ADR-0028).
+		.title-fleet {
+			font-size: 22px;
+			font-weight: 600;
+			letter-spacing: 16px;
+			text-transform: uppercase;
+			opacity: 0.85;
+			margin-top: -8px;
+			margin-bottom: 10px;
+		}
+
+		.subtitle {
+			font-size: 22px;
+			opacity: 0.8;
+		}
+	}
+
+	.card {
+		flex-direction: column;
+		min-width: 420px;
+		padding: 28px 32px;
+		background-color: rgba( 8, 22, 38, 0.82 );
+		border: 2px solid rgba( 150, 190, 215, 0.35 );
+		border-radius: 10px;
+		box-shadow: 0px 10px 30px rgba( 0, 8, 18, 0.55 );
+		gap: 12px;
+	}
+
+	.card.setup {
+		min-width: 820px;
+		gap: 16px;
+	}
+
+	.heading {
+		font-size: 30px;
+		font-weight: 600;
+	}
+
+	.menu-button {
+		position: relative;
+		justify-content: center;
+		align-items: center;
+		padding: 12px 24px;
+		font-size: 24px;
+		background-color: rgba( 40, 70, 95, 0.9 );
+		border: 2px solid rgba( 150, 190, 215, 0.4 );
+		border-radius: 6px;
+		cursor: pointer;
+		transition: all 0.1s ease;
+
+		&:hover {
+			background-color: rgba( 70, 115, 150, 0.95 );
+			border-color: rgba( 190, 230, 250, 0.7 );
+		}
+
+		&:active {
+			background-color: rgba( 30, 92, 124, 0.95 );
+		}
+
+		&.primary {
+			background-color: rgba( 30, 105, 140, 0.95 );
+			border-color: rgba( 190, 230, 250, 0.7 );
+
+			&:hover {
+				background-color: rgba( 44, 128, 166, 0.98 );
+			}
+		}
+
+		&.focused {
+			border-color: #6fe3ff;
+			box-shadow: 0px 0px 0px 3px rgba( 111, 227, 255, 0.35 );
+		}
+
+		&.disabled {
+			opacity: 0.45;
+			cursor: not-allowed;
+
+			.tip {
+				display: none;
+				position: absolute;
+				left: 100%;
+				top: 0px;
+				margin-left: 12px;
+				padding: 8px 14px;
+				white-space: nowrap;
+				font-size: 18px;
+				background-color: rgba( 8, 22, 38, 0.95 );
+				border: 1px solid rgba( 150, 190, 215, 0.5 );
+				border-radius: 4px;
+			}
+
+			&:hover .tip {
+				display: flex;
+				opacity: 1;
+			}
+		}
+	}
+
+	.row {
+		flex-direction: row;
+		align-items: center;
+		gap: 16px;
+
+		// An open dropdown's list, and the description beside one, lie over the rows below.
+		&:hover {
+			z-index: 5;
+		}
+
+		&.open {
+			z-index: 10;
+		}
+
+		.row-label {
+			width: 190px;
+			font-size: 20px;
+			opacity: 0.85;
+		}
+
+		.value {
+			font-size: 20px;
+		}
+	}
+
+	.chips {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+
+	.chip {
+		padding: 8px 18px;
+		font-size: 20px;
+		background-color: rgba( 30, 55, 78, 0.9 );
+		border: 2px solid rgba( 150, 190, 215, 0.3 );
+		border-radius: 6px;
+		cursor: pointer;
+
+		&:hover {
+			background-color: rgba( 55, 95, 128, 0.95 );
+		}
+
+		&.selected {
+			background-color: rgba( 30, 105, 140, 0.95 );
+			border-color: rgba( 190, 230, 250, 0.85 );
+		}
+
+		&.locked {
+			cursor: default;
+			opacity: 0.7;
+		}
+
+		&.icon {
+			width: 44px;
+			height: 44px;
+			flex-shrink: 0;
+			padding: 0;
+			align-items: center;
+			justify-content: center;
+			font-size: 24px;
+		}
+
+		&.off {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+	}
+
+	.section {
+		margin-top: 6px;
+		font-size: 14px;
+		letter-spacing: 2px;
+		text-transform: uppercase;
+		color: #8fc6e0;
+	}
+
+	.static-label {
+		font-size: 18px;
+		opacity: 0.7;
+	}
+
+	.hint {
+		font-size: 17px;
+		opacity: 0.65;
+	}
+
+	.summary {
+		font-size: 22px;
+		margin-top: 6px;
+		color: #bfe4f5;
+	}
+
+	.actions {
+		flex-direction: row;
+		justify-content: space-between;
+		margin-top: 8px;
+		gap: 16px;
+	}
+
+	// The question before the first Fleet Orders match.
+	.offer-backdrop {
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 100;
+		align-items: center;
+		justify-content: center;
+		background-color: rgba( 2, 8, 14, 0.66 );
+		pointer-events: all;
+
+		.offer {
+			width: 620px;
+			background-color: rgba( 8, 22, 38, 0.97 );
+		}
+	}
+
+	// Play setup: the card stands on the left, the live preview of the map fills the rest of the screen (SetupPreview).
+	&.screen-setup {
+		align-items: flex-start;
+		padding: 0 72px;
+
+		.title-block {
+			align-items: flex-start;
+			margin-bottom: 20px;
+
+			.title {
+				font-size: 54px;
+				letter-spacing: 3px;
+			}
+
+			.title-fleet {
+				font-size: 17px;
+				letter-spacing: 12px;
+				margin-top: -6px;
+			}
+
+			.subtitle {
+				font-size: 19px;
+			}
+		}
+
+		.card.setup {
+			min-width: 0;
+			width: 640px;
+			padding: 24px 28px;
+			gap: 12px;
+		}
+
+		.row .row-label {
+			width: 165px;
+			flex-shrink: 0;
+			font-size: 19px;
+		}
+
+		.summary {
+			font-size: 19px;
+			margin-top: 4px;
+		}
+
+		.actions {
+			margin-top: 4px;
+
+			.menu-button {
+				flex-grow: 1;
+				font-size: 22px;
+				padding: 10px 24px;
+			}
+		}
+	}
+
+	// Top right of the setup, for new players.
+	.tutorial-card {
+		position: absolute;
+		right: 40px;
+		top: 40px;
+		width: 360px;
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px 20px 18px;
+		background-color: rgba( 8, 22, 38, 0.88 );
+		border: 1px solid rgba( 150, 190, 215, 0.25 );
+		border-left: 2px solid #6fe3ff;
+		border-radius: 6px;
+		pointer-events: all;
+
+		.top {
+			flex-direction: row;
+			align-items: center;
+			gap: 10px;
+			font-size: 18px;
+
+			i {
+				font-size: 26px;
+				color: #6fe3ff;
+			}
+
+			AnchorAmount i {
+				font-size: 18px;
+				color: #f0c878;
+			}
+
+			.name {
+				flex-grow: 1;
+				font-size: 20px;
+				font-weight: 700;
+			}
+		}
+
+		.text {
+			font-size: 16px;
+			color: #bfe4f5;
+		}
+
+		.menu-button {
+			margin-top: 4px;
+			font-size: 18px;
+			padding: 8px 20px;
+		}
+	}
+
+	.preview-caption {
+		position: absolute;
+		right: 40px;
+		bottom: 52px;
+		flex-direction: column;
+		align-items: flex-end;
+		padding: 10px 16px;
+		background-color: rgba( 8, 22, 38, 0.6 );
+		border: 1px solid rgba( 150, 190, 215, 0.25 );
+		border-radius: 6px;
+		text-shadow: 0px 2px 8px rgba( 0, 10, 25, 0.8 );
+
+		.section {
+			margin-top: 0;
+			font-size: 12px;
+		}
+
+		.look {
+			font-size: 19px;
+		}
+	}
+
+	.version {
+		position: absolute;
+		right: 24px;
+		bottom: 16px;
+		font-size: 16px;
+		opacity: 0.55;
+	}
+
+	&.large-ui.screen-main {
+		.title-block {
+			margin-bottom: 20px;
+		}
+
+		.card.menu {
+			gap: 8px;
+			padding: 20px 32px;
+		}
+	}
+
+	&.screen-records .title-block,
+	&.screen-credits .title-block,
+	&.large-ui.screen-settings .title-block {
+		display: none;
+	}
+
+	// Shipyard: a full-height sidebar, the ship afloat in the rest of the screen (ShipyardPreview).
+	&.screen-shipyard, &.screen-cabin {
+		.title-block, .version {
+			display: none;
+		}
+
+		.preview-caption {
+			bottom: 40px;
+			pointer-events: none;
+		}
+	}
+
+	.orbit {
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		cursor: grab;
+		pointer-events: all;
+	}
+
+	.views {
+		position: absolute;
+		left: 640px;
+		top: 40px;
+		flex-direction: row;
+		gap: 10px;
+	}
+
+	.sidebar {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 600px;
+		flex-direction: column;
+		gap: 12px;
+		padding: 32px 32px 28px 32px;
+		background-color: rgba( 8, 22, 38, 0.86 );
+		border-right: 2px solid rgba( 150, 190, 215, 0.35 );
+		box-shadow: 0px 0px 30px rgba( 0, 8, 18, 0.55 );
+		pointer-events: all;
+
+		> * {
+			flex-shrink: 0;
+		}
+
+		> ShopList, > .scroll {
+			flex-shrink: 1;
+		}
+
+		.tabs {
+			flex-direction: row;
+			gap: 10px;
+
+			.chip {
+				flex-grow: 1;
+				flex-basis: 0;
+				justify-content: center;
+				padding: 10px 18px;
+			}
+		}
+
+		.ships {
+			flex-direction: column;
+			gap: 6px;
+		}
+
+		.ship, .camo {
+			background-color: rgba( 30, 55, 78, 0.6 );
+			border: 2px solid rgba( 150, 190, 215, 0.2 );
+			border-radius: 6px;
+			cursor: pointer;
+
+			&:hover {
+				background-color: rgba( 55, 95, 128, 0.95 );
+			}
+
+			&.selected {
+				background-color: rgba( 30, 105, 140, 0.95 );
+				border-color: #6fe3ff;
+			}
+		}
+
+		.ship {
+			flex-direction: row;
+			align-items: center;
+			gap: 16px;
+			padding: 6px 8px 6px 16px;
+
+			.name {
+				flex-grow: 1;
+				font-size: 21px;
+				font-weight: 600;
+			}
+
+			.wears {
+				font-size: 18px;
+				opacity: 0.8;
+			}
+
+			CamoSwatch {
+				width: 92px;
+				height: 40px;
+			}
+		}
+
+		// Shrinks and scrolls once the patterns no longer fit.
+		.camos {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 10px;
+			flex-shrink: 1;
+			min-height: 130px;
+			overflow-y: scroll;
+		}
+
+		.camo {
+			flex-direction: column;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 6px;
+			width: 162px;
+			padding: 6px;
+			font-size: 18px;
+
+			CamoSwatch {
+				width: 100%;
+				height: 60px;
+			}
+		}
+
+		CamoSwatch {
+			background-size: cover;
+			background-position: center;
+			border-radius: 4px;
+		}
+
+		// The colours the chosen camouflage comes in, four in a row. Scrolls like the patterns.
+		.colours {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 10px;
+			flex-shrink: 1;
+			min-height: 92px;
+			overflow-y: scroll;
+
+			.camo {
+				width: 122px;
+				font-size: 16px;
+				white-space: nowrap;
+
+				CamoSwatch {
+					height: 44px;
+				}
+			}
+		}
+
+		.spacer {
+			flex-grow: 1;
+		}
+	}
+
+	&.large-ui .sidebar {
+		gap: 8px;
+		padding: 20px 32px;
+
+		.ship {
+			padding: 2px 8px 2px 16px;
+
+			CamoSwatch {
+				height: 32px;
+			}
+		}
+
+		.camos {
+			min-height: 110px;
+		}
+	}
+
+	// Online: the open lobbies on the left, opening one's own on the right. The lobby itself is LobbyPanel.
+	&.in-lobby {
+		.title-block, .version {
+			display: none;
+		}
+	}
+
+	.online {
+		flex-direction: column;
+		width: 1400px;
+		max-width: 96%;
+		gap: 16px;
+
+		.error {
+			padding: 12px 20px;
+			font-size: 20px;
+			color: #ff9a8b;
+			background-color: rgba( 8, 22, 38, 0.88 );
+			border-radius: 6px;
+		}
+
+		.halves {
+			flex-direction: row;
+			height: 520px;
+			gap: 24px;
+		}
+
+		.join {
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+
+			.top {
+				flex-direction: row;
+				align-items: center;
+				justify-content: space-between;
+			}
+		}
+
+		.own {
+			width: 420px;
+			flex-shrink: 0;
+		}
+
+		.spacer {
+			flex-grow: 1;
+		}
+
+		.choice {
+			flex-direction: column;
+			padding: 12px 18px;
+			background-color: rgba( 30, 55, 78, 0.9 );
+			border: 2px solid rgba( 150, 190, 215, 0.3 );
+			border-radius: 6px;
+			cursor: pointer;
+
+			&:hover {
+				background-color: rgba( 55, 95, 128, 0.95 );
+			}
+
+			&.selected {
+				background-color: rgba( 30, 105, 140, 0.95 );
+				border-color: #6fe3ff;
+			}
+
+			.name {
+				font-size: 21px;
+				font-weight: 600;
+			}
+
+			.desc {
+				font-size: 17px;
+			}
+		}
+
+		.lobby-list {
+			flex-direction: column;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow-y: scroll;
+			gap: 8px;
+		}
+
+		.lobby-row {
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 16px;
+			padding: 8px 14px;
+			background-color: rgba( 30, 55, 78, 0.6 );
+			border: 1px solid rgba( 150, 190, 215, 0.25 );
+			border-radius: 6px;
+
+			.who {
+				width: 240px;
+				font-size: 21px;
+				font-weight: 600;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			.friend {
+				width: 80px;
+				font-size: 17px;
+				color: #bfe4f5;
+			}
+
+			.what {
+				flex-grow: 1;
+				font-size: 19px;
+				opacity: 0.85;
+			}
+
+			.tag {
+				font-size: 17px;
+				opacity: 0.7;
+
+				&.bad {
+					color: #ff9a8b;
+					opacity: 1;
+				}
+			}
+
+			&.unavailable {
+				opacity: 0.6;
+			}
+		}
+	}
+
+	// Top right corner: the anchor balance, and under it today's challenges.
+	.balance {
+		position: absolute;
+		right: 40px;
+		top: 40px;
+		height: 56px;
+		align-items: center;
+		gap: 16px;
+		padding: 0 20px;
+		background-color: rgba( 8, 22, 38, 0.88 );
+		border: 2px solid rgba( 150, 190, 215, 0.35 );
+		border-radius: 10px;
+
+		AnchorAmount {
+			font-size: 24px;
+		}
+
+		.chip {
+			margin-right: -14px;
+		}
+	}
+
+	.challenges {
+		position: absolute;
+		right: 40px;
+		top: 112px;
+		width: 420px;
+		flex-direction: column;
+		gap: 10px;
+		padding: 20px 22px;
+		background-color: rgba( 8, 22, 38, 0.88 );
+		border: 2px solid rgba( 150, 190, 215, 0.35 );
+		border-radius: 10px;
+
+		.top {
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+
+			.headline {
+				flex-direction: column;
+				flex-grow: 1;
+				flex-shrink: 1;
+			}
+
+			.title {
+				font-size: 20px;
+				font-weight: 600;
+			}
+
+			.next {
+				font-size: 15px;
+				color: #b9cbd6;
+			}
+		}
+
+		.challenge {
+			flex-direction: column;
+			gap: 6px;
+			padding: 10px 14px;
+			background-color: rgba( 30, 55, 78, 0.6 );
+			border: 1px solid rgba( 150, 190, 215, 0.25 );
+			border-radius: 6px;
+
+			.line {
+				flex-direction: row;
+				align-items: center;
+				justify-content: space-between;
+				gap: 12px;
+			}
+
+			.name {
+				flex-shrink: 1;
+				font-size: 19px;
+				font-weight: 600;
+			}
+
+			.track {
+				height: 6px;
+				background-color: rgba( 150, 190, 215, 0.25 );
+				border-radius: 3px;
+			}
+
+			.fill {
+				height: 6px;
+				background-color: #6fe3ff;
+				border-radius: 3px;
+			}
+
+			.count {
+				font-size: 15px;
+				color: #b9cbd6;
+			}
+
+			&.done {
+				border-color: rgba( 140, 220, 160, 0.6 );
+
+				.fill {
+					background-color: #9be3a8;
+				}
+
+				.count {
+					color: #9be3a8;
+				}
+			}
+		}
+	}
+
+	.card.credits {
+		width: 760px;
+		max-height: 94%;
+
+		.credit-list {
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow-y: scroll;
+			gap: 14px;
+		}
+
+		.credit-section {
+			flex-direction: column;
+			gap: 4px;
+
+			.section {
+				font-size: 14px;
+				letter-spacing: 2px;
+				text-transform: uppercase;
+				color: #8fc6e0;
+			}
+
+			.credit {
+				flex-direction: column;
+				padding-left: 14px;
+			}
+
+			.name {
+				font-size: 20px;
+				font-weight: 600;
+			}
+
+			.desc {
+				font-size: 15px;
+				opacity: 0.75;
+				padding-left: 14px;
+			}
+
+			.credit .desc {
+				padding-left: 0;
+			}
+		}
+	}
+}

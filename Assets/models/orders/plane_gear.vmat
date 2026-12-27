@@ -1,0 +1,10 @@
+// Paint of the plane_gear (tools/blender/props.py).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/orders/plane_gear_paint.png"
+	g_flPaintRoughness "0.360"
+	g_flPaintMetalness "0.000"
+}

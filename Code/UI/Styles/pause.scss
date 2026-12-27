@@ -1,0 +1,115 @@
+// The pause menu of the battle and of the online lobby. Needs theme.scss.
+.pause-backdrop {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	align-items: center;
+	justify-content: center;
+	background-color: rgba(2, 8, 14, 0.66);
+	backdrop-filter: blur(4px);
+	pointer-events: all;
+}
+
+.pause-card {
+	flex-direction: column;
+	gap: 10px;
+	width: 380px;
+	padding: 26px 30px 28px;
+	background-color: rgba(8, 20, 32, 0.96);
+	border: 1px solid rgba(150, 190, 215, 0.3);
+	border-top: 2px solid $accent;
+	border-radius: 8px;
+	box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+	pointer-events: all;
+
+	// The sub-pages size to their content.
+	&.settings,
+	&.controls {
+		width: auto;
+		max-height: 92%;
+		overflow: scroll;
+	}
+
+	&.surrender {
+		width: 440px;
+	}
+
+	.pause-title {
+		font-size: 26px;
+		font-weight: 700;
+		letter-spacing: 3px;
+		text-transform: uppercase;
+	}
+
+	.pause-rule {
+		height: 1px;
+		margin: 2px 0 8px;
+		background-color: $line;
+	}
+
+	.pause-gap {
+		height: 8px;
+	}
+
+	.pause-text {
+		font-size: 18px;
+		color: $muted;
+		margin-bottom: 10px;
+	}
+
+	.pause-row {
+		flex-direction: row;
+		gap: 12px;
+
+		.pause-button {
+			flex-grow: 1;
+		}
+	}
+
+	.pause-button {
+		justify-content: center;
+		align-items: center;
+		height: 48px;
+		padding: 0 24px;
+		font-size: 20px;
+		font-weight: 600;
+		color: $text;
+		background-color: rgba(24, 48, 64, 0.9);
+		border: 1px solid rgba(150, 190, 215, 0.3);
+		border-radius: 5px;
+		cursor: pointer;
+		pointer-events: all;
+
+		&:hover {
+			background-color: rgba(40, 80, 104, 0.95);
+			border-color: $accent;
+			color: white;
+		}
+
+		&:active {
+			background-color: rgba(30, 62, 82, 1);
+		}
+
+		&.primary {
+			background-color: rgba(28, 98, 128, 0.95);
+			border-color: $accent;
+
+			&:hover {
+				background-color: rgba(38, 122, 158, 1);
+			}
+		}
+
+		&.danger {
+			color: $bad;
+			border-color: rgba(255, 122, 107, 0.45);
+
+			&:hover {
+				background-color: rgba(110, 36, 30, 0.9);
+				border-color: $bad;
+				color: white;
+			}
+		}
+	}
+}

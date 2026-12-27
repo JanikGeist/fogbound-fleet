@@ -1,0 +1,92 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The shop's half of the Shipyard sidebar: the ship to try things on, and everything there is to buy. *@
+<root>
+	<div class="on">
+		<label class="section">@Loc.T( "shop.preview_on" )</label>
+		<label class="ship-name">@ShopTexts.Ship( Shop.ShipId )</label>
+	</div>
+	<div class="ship-row">
+		@foreach ( var id in Camouflages.ShipClasses )
+		{
+			var ship = id;
+			<button class="pick @(Shop.ShipId == ship ? "selected" : "") @(Shop.Selected.Fits( ship ) ? "" : "unfit")" onclick=@( () => OnShip?.Invoke( ship ) ) onmouseover=@Hover>
+				<div class="shape" style="background-image: url( ui/ships/@(ship).png )"></div>
+			</button>
+		}
+	</div>
+
+	<div class="items">
+		@foreach ( var k in Kinds )
+		{
+			var kind = k;
+			<button class="fold" onclick=@( () => Fold( kind ) ) onmouseover=@Hover>
+				<label class="section">@Loc.T( $"shop.kind.{kind.ToString().ToLowerInvariant()}" )</label>
+				<i>@(ShopState.IsFolded( kind ) ? "expand_more" : "expand_less")</i>
+			</button>
+			if ( ShopState.IsFolded( kind ) )
+			{
+				continue;
+			}
+
+			<div class="grid">
+				@foreach ( var i in ShopState.Items.Where( i => i.Kind == kind ) )
+				{
+					var item = i;
+					<button class="item @(Shop.Selected == item ? "selected" : "")" onclick=@( () => OnItem?.Invoke( item ) ) onmouseover=@Hover>
+						<CamoSwatch ClassId=@Shop.ModelFor( item ) Paint=@Shop.PreviewOn( Shop.ModelFor( item ), item ) />
+						<label class="name">@ShopTexts.Name( item )</label>
+						@if ( item.Ships is not null )
+						{
+							<label class="only">@ShopTexts.Ships( item )</label>
+						}
+						@switch ( Shop.StatusOf( item ) )
+						{
+							case ShopStatus.Worn:
+								<div class="state"><i>check</i><label>@Loc.T( "shop.worn" )</label></div>
+								break;
+							case ShopStatus.Owned:
+								<div class="state"><i>check</i><label>@Loc.T( "shop.owned" )</label></div>
+								break;
+							default:
+								@if ( Shipyard.Owns( item.Id ) )
+								{
+									<div class="state"><i>check</i><label>@Loc.T( "shop.owned" )</label></div>
+								}
+								else
+								{
+									<AnchorAmount Text=@AnchorTexts.Number( item.Price ) />
+								}
+								break;
+						}
+					</button>
+				}
+			</div>
+		}
+	</div>
+</root>
+
+@code
+{
+	private static readonly ShopItemKind[] Kinds = { ShopItemKind.Colour, ShopItemKind.Camouflage, ShopItemKind.Scheme };
+
+	[Parameter] public ShopState Shop { get; set; }
+	[Parameter] public Action<string> OnShip { get; set; }
+	[Parameter] public Action<ShopItem> OnItem { get; set; }
+
+	private void Hover() => UiSounds.Hover();
+
+	private static void Fold( ShopItemKind kind )
+	{
+		UiSounds.Click();
+		ShopState.ToggleFold( kind );
+	}
+
+	protected override int BuildHash() => Shop?.Hash ?? 0;
+}

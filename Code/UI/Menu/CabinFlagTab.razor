@@ -1,0 +1,200 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Flags;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The flag maker: pattern, colours, emblem, and how the emblem sits. Every click changes the flag at once; saving is on the plate (CabinPlate). *@
+@{
+	var flag = Cabin.Draft;
+}
+<root class="scroll">
+	<div class="group @Focus( FlagRow.Pattern )">
+		<CabinFold Category=@CabinState.PatternFold Name=@Loc.T( "cabin.pattern" ) Value=@Loc.T( $"flag.pattern.{flag.Pattern}" ) />
+		@if ( !CabinState.IsFolded( CabinState.PatternFold ) )
+		{
+		<div class="grid">
+			@foreach ( var p in Patterns )
+			{
+				var picture = p;
+				<button class="tile pattern @(flag.Pattern == picture.Pattern ? "selected" : "")" tooltip=@Loc.T( $"flag.pattern.{picture.Pattern}" ) onclick=@( () => Change( flag with { Pattern = picture.Pattern } ) ) onmouseover=@Hover>
+					@if ( picture.IsNone )
+					{
+						<i class="none">block</i>
+					}
+					else
+					{
+						<FlagImage Design=@picture />
+					}
+				</button>
+			}
+		</div>
+		}
+	</div>
+
+	@if ( !flag.IsNone )
+	{
+	<div class="group">
+		<CabinFold Category=@CabinState.ColourFold Name=@Loc.T( "cabin.colours" ) Value=@Loc.T( $"flag.colour.{Cabin.ColourAt( Cabin.Slot )}" ) />
+		@if ( !CabinState.IsFolded( CabinState.ColourFold ) )
+		{
+		<div class="slots @Focus( FlagRow.Slot )">
+			@foreach ( var s in Cabin.Slots )
+			{
+				var slot = s;
+				<button class="chip slot @(Cabin.Slot == slot ? "selected" : "")" onclick=@( () => PickSlot( slot ) ) onmouseover=@Hover>
+					<div class="dot" style="background-color: @FlagDesign.Colour( Cabin.ColourAt( slot ) ).Hex"></div>
+					<label>@SlotName( slot )</label>
+				</button>
+			}
+		</div>
+		<div class="grid @Focus( FlagRow.Colour )">
+			@foreach ( var c in FlagDesign.Colours )
+			{
+				var colour = c;
+				<button class="swatch @(Cabin.ColourAt( Cabin.Slot ) == colour.Id ? "selected" : "")" style="background-color: @colour.Hex" tooltip=@Loc.T( $"flag.colour.{colour.Id}" )
+					onclick=@( () => Change( Cabin.WithColour( colour.Id ) ) ) onmouseover=@Hover></button>
+			}
+		</div>
+		}
+	</div>
+
+	<div class="group">
+		<CabinFold Category=@CabinState.EmblemFold Name=@Loc.T( "cabin.emblem" ) Value=@EmblemName( flag.Emblem ) />
+		@if ( !CabinState.IsFolded( CabinState.EmblemFold ) )
+		{
+		<div class="grid @Focus( FlagRow.Emblem )">
+			@foreach ( var e in CabinState.Emblems )
+			{
+				var emblem = e;
+				var reward = Rewards.Find( $"emblem_{emblem}" );
+				var locked = reward is not null && !Loadout.Owns( reward );
+				<button class="tile emblem @(flag.Emblem == emblem ? "selected" : "") @(locked ? "locked" : "")" tooltip=@EmblemTip( emblem, reward ) onclick=@( () => Change( flag with { Emblem = emblem } ) ) onmouseover=@Hover>
+					<div class="picture">
+						@if ( reward is null )
+						{
+							<i class="none">block</i>
+						}
+						else
+						{
+							<EmblemImage Emblem=@emblem />
+						}
+					</div>
+					@if ( locked )
+					{
+						<i class="lock">lock</i>
+						<div class="cost">
+							@if ( reward.Item is { } item )
+							{
+								<AnchorAmount Text=@AnchorTexts.Number( item.Price ) />
+							}
+							else
+							{
+								<i>emoji_events</i>
+							}
+						</div>
+					}
+				</button>
+			}
+		</div>
+		@if ( flag.Emblem != FlagDesign.NoEmblem )
+		{
+			<div class="option @Focus( FlagRow.Place )">
+				<label class="option-label">@Loc.T( "cabin.place" )</label>
+				<button class="chip @(flag.AtHoist ? "" : "selected")" onclick=@( () => Change( flag with { AtHoist = false } ) ) onmouseover=@Hover>@Loc.T( "cabin.place.centre" )</button>
+				<button class="chip @(flag.AtHoist ? "selected" : "")" onclick=@( () => Change( flag with { AtHoist = true } ) ) onmouseover=@Hover>@Loc.T( "cabin.place.hoist" )</button>
+			</div>
+			<div class="option @Focus( FlagRow.Size )">
+				<label class="option-label">@Loc.T( "cabin.size" )</label>
+				<div class="slider" @ref="Slider">
+					<div class="track">
+						<div class="fill" style="width: @( (flag.Size - FlagDesign.MinSize) * 100 / (FlagDesign.MaxSize - FlagDesign.MinSize) )%"></div>
+					</div>
+				</div>
+				<label class="value">@flag.Size %</label>
+			</div>
+		}
+		}
+	</div>
+
+	<div class="group @Focus( FlagRow.Cut )">
+		<CabinFold Category=@CabinState.CutFold Name=@Loc.T( "cabin.cut" ) Value=@ShapeName( flag.Shape ) />
+		@if ( !CabinState.IsFolded( CabinState.CutFold ) )
+		{
+		<div class="option">
+			@foreach ( var s in Enum.GetValues<FlagShape>() )
+			{
+				var shape = s;
+				<button class="chip @(flag.Shape == shape ? "selected" : "")" onclick=@( () => Change( flag with { Shape = shape } ) ) onmouseover=@Hover>@ShapeName( shape )</button>
+			}
+		</div>
+		}
+	</div>
+	}
+</root>
+
+@code
+{
+	/// <summary>The pictures on the pattern buttons, always in the same quiet colours.</summary>
+	private static readonly IReadOnlyList<FlagDesign> Patterns = FlagDesign.Patterns
+		.Select( p => new FlagDesign { Pattern = p.Id, First = "dusk", Second = "mist", Third = "cream", Emblem = FlagDesign.NoEmblem } ).ToList();
+
+	[Parameter] public CabinState Cabin { get; set; }
+
+	private Panel Slider { get; set; }
+
+	public CabinFlagTab()
+	{
+		CanDragScroll = false; // or dragging the size slider drags the whole list
+	}
+
+	private string Focus( FlagRow row ) => Cabin.Keyboard && Cabin.Row == row ? "focus" : "";
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Change( FlagDesign design )
+	{
+		UiSounds.Click();
+		Cabin.Draw( design );
+	}
+
+	private void PickSlot( int slot )
+	{
+		UiSounds.Click();
+		Cabin.PickSlot( slot );
+	}
+
+	private string SlotName( int slot ) => slot == CabinState.EmblemSlot ? Loc.T( "cabin.emblem" )
+		: Cabin.Draft.ColourCount == 1 ? Loc.T( "cabin.colour" ) : Loc.T( "cabin.colour.number", "Number", slot + 1 );
+
+	private static string EmblemName( string emblem ) => Loc.T( emblem == FlagDesign.NoEmblem ? "cabin.emblem.none" : $"reward.emblem_{emblem}" );
+
+	private static string EmblemTip( string emblem, Reward reward ) =>
+		reward?.Achievement is not null && !Loadout.Owns( reward ) ? $"{EmblemName( emblem )}: {RewardTexts.Achievement( reward )}" : EmblemName( emblem );
+
+	private static string ShapeName( FlagShape shape ) => Loc.T( $"flag.shape.{shape.ToString().ToLowerInvariant()}" );
+
+	/// <inheritdoc />
+	public override void Tick()
+	{
+		base.Tick();
+
+		// While the button is held the slider follows the mouse, also beside it.
+		if ( !Slider.IsValid() || !Slider.HasActive || Slider.Box.Rect.Width <= 0f )
+		{
+			return;
+		}
+
+		var share = Math.Clamp( Slider.MousePosition.x / Slider.Box.Rect.Width, 0f, 1f );
+		var size = (int)MathF.Round( MathX.Lerp( FlagDesign.MinSize, FlagDesign.MaxSize, share ) );
+		if ( size != Cabin.Draft.Size )
+		{
+			Cabin.Draw( Cabin.Draft with { Size = size } );
+		}
+	}
+
+	protected override int BuildHash() => Cabin?.Hash ?? 0;
+}

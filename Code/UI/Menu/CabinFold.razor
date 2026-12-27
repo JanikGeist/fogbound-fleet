@@ -1,0 +1,34 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The heading of a category in the Cabin's sidebar: what it is, what is chosen in it, and an arrow. A click folds it. *@
+<root onclick=@Toggle onmouseover=@Hover>
+	<label class="section">@Name</label>
+	<label class="value">@Value</label>
+	<i>@(CabinState.IsFolded( Category ) ? "expand_more" : "expand_less")</i>
+</root>
+
+@code
+{
+	/// <summary>Which category, see <see cref="CabinState.IsFolded"/>.</summary>
+	[Parameter] public string Category { get; set; }
+
+	/// <summary>Its name.</summary>
+	[Parameter] public string Name { get; set; }
+
+	/// <summary>What is chosen in it, or how many entries it has.</summary>
+	[Parameter] public string Value { get; set; }
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Toggle()
+	{
+		UiSounds.Click();
+		CabinState.ToggleFold( Category );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Category, Name, Value, CabinState.IsFolded( Category ) );
+}

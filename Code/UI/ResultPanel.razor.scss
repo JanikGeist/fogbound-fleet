@@ -1,0 +1,345 @@
+@import "/UI/Styles/theme.scss";
+
+ResultPanel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+	justify-content: center;
+	align-items: flex-end;
+	padding-bottom: 26px;
+
+	// A bar below the zones (the overview camera leaves the lower part of the screen free): outcome, report, rewards.
+	.bar {
+		@include card;
+		flex-direction: row;
+		align-items: stretch;
+		justify-content: center;
+		// Narrow screens: the rewards move to a second row instead of squeezing the words.
+		flex-wrap: wrap;
+		gap: 24px 32px;
+		max-width: 98%;
+		padding: 22px 32px;
+		background-color: $panel-solid;
+
+		.headline, .report, .earned {
+			flex-direction: column;
+			flex-shrink: 0;
+		}
+
+		.rule {
+			width: 1px;
+			background-color: $line;
+		}
+
+		.heading {
+			font-size: 18px;
+			font-weight: 600;
+		}
+
+		.headline {
+			width: 380px;
+			justify-content: center;
+
+			.verdict {
+				font-size: 50px;
+				font-weight: 800;
+				letter-spacing: 3px;
+				text-transform: uppercase;
+			}
+
+			.reason {
+				font-size: 18px;
+			}
+		}
+
+		.winner {
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+			height: 44px;
+			margin-top: 8px;
+
+			FlagImage {
+				width: 66px;
+				height: 44px;
+				flex-shrink: 0;
+				background-size: 100% 100%;
+			}
+
+			.who {
+				flex-direction: column;
+				flex-shrink: 1;
+				min-width: 0;
+			}
+
+			.player {
+				font-size: 18px;
+				font-weight: 600;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			TitleLine {
+				font-size: 16px;
+			}
+		}
+
+		.actions {
+			flex-direction: row;
+			gap: 12px;
+			margin-top: 14px;
+
+			.button {
+				@include button;
+				flex-grow: 1;
+				flex-basis: 0;
+				height: 48px;
+				padding: 0 10px;
+				font-size: 17px;
+				font-weight: 600;
+				text-align: center;
+
+				&.primary {
+					color: $text;
+					background-color: rgba(28, 98, 128, 0.95);
+				}
+			}
+		}
+
+		.report {
+			width: 420px;
+
+			.line {
+				flex-direction: row;
+				align-items: center;
+				height: 32px;
+
+				&.head {
+					margin-bottom: 4px;
+				}
+			}
+
+			.heading, .name {
+				flex-grow: 1;
+			}
+
+			.name {
+				font-size: 16px;
+				color: #c5d3da;
+			}
+
+			.side, .val {
+				width: 84px;
+				justify-content: flex-end;
+				text-align: right;
+			}
+
+			.side {
+				font-size: 16px;
+				color: #c5d3da;
+			}
+
+			.val {
+				font-family: $mono;
+				font-size: 20px;
+				font-weight: 600;
+			}
+
+			.you {
+				color: $accent;
+			}
+		}
+
+		.earned {
+			.heading {
+				height: 32px;
+				align-items: center;
+				margin-bottom: 4px;
+			}
+
+			.columns {
+				flex-direction: row;
+				gap: 32px;
+			}
+
+			.column {
+				flex-direction: column;
+				width: 370px;
+			}
+
+			.reward {
+				flex-direction: row;
+				align-items: center;
+				gap: 12px;
+				min-height: 38px;
+				pointer-events: all;
+
+				.kind {
+					flex-shrink: 0;
+					font-size: 22px;
+					color: $good;
+				}
+
+				&.open .kind {
+					color: $muted;
+				}
+
+				.count {
+					flex-shrink: 0;
+					font-size: 16px;
+					color: #c5d3da;
+				}
+
+				// An achievement's rewards share its row, so the bar stays as low as without them.
+				.what {
+					flex-direction: column;
+					flex-grow: 1;
+					flex-shrink: 1;
+					min-width: 0;
+				}
+
+				.first {
+					flex-direction: row;
+					align-items: center;
+					gap: 12px;
+					height: 22px;
+				}
+
+				.brings {
+					height: 20px; // less than a line of Poppins and nothing is drawn
+					margin-top: -2px;
+					font-size: 13px;
+					white-space: nowrap;
+					overflow: hidden;
+					text-overflow: ellipsis;
+					align-items: center;
+					color: $anchor;
+				}
+			}
+
+			.name {
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-width: 0;
+				font-size: 17px;
+			}
+
+			.payout {
+				flex-direction: row;
+				align-items: center;
+				height: 40px;
+				margin-top: 6px;
+				border-top: 1px solid $line;
+				transition: opacity 0.4s ease-out;
+
+				.name {
+					font-weight: 600;
+				}
+
+				// The new balance is not known yet: keep its place free, so nothing jumps when it appears.
+				&.pending {
+					opacity: 0;
+				}
+			}
+		}
+	}
+
+	// Above 100 % the full bar (two columns of rewards) has to stay one row, or it covers the boards.
+	&.large-ui {
+		padding-bottom: 14px;
+
+		.bar {
+			gap: 20px;
+			padding: 14px 20px;
+
+			.headline {
+				width: 320px;
+
+				.verdict {
+					font-size: 42px;
+				}
+
+				.reason {
+					font-size: 16px;
+				}
+			}
+
+			.actions {
+				gap: 8px;
+				margin-top: 12px;
+
+				.button {
+					padding: 0 6px;
+					font-size: 15px;
+				}
+			}
+
+			.report {
+				width: 330px;
+
+				.side, .val {
+					width: 68px;
+				}
+			}
+
+			.earned {
+				.columns {
+					gap: 20px;
+				}
+
+				.column {
+					width: 340px;
+				}
+
+				.name {
+					font-size: 16px;
+				}
+			}
+		}
+	}
+
+	&.won .verdict {
+		color: $good;
+	}
+
+	&.lost .verdict {
+		color: $bad;
+	}
+
+	.verify {
+		font-size: 16px;
+		margin-top: 6px;
+
+		&.ok {
+			color: $good;
+		}
+
+		&.bad {
+			color: $bad;
+		}
+	}
+
+	// Colour-blind palettes (GDD §13): the same informative colours from theme.scss; the root carries palette-<name>.
+	&.palette-protanopia.won .verdict { color: $protanopia-good; }
+	&.palette-protanopia.lost .verdict { color: $protanopia-bad; }
+	&.palette-protanopia .verify.ok { color: $protanopia-good; }
+	&.palette-protanopia .reward .kind { color: $protanopia-good; }
+	&.palette-protanopia .reward.open .kind { color: $muted; }
+	&.palette-protanopia .verify.bad { color: $protanopia-bad; }
+	&.palette-deuteranopia.won .verdict { color: $deuteranopia-good; }
+	&.palette-deuteranopia.lost .verdict { color: $deuteranopia-bad; }
+	&.palette-deuteranopia .verify.ok { color: $deuteranopia-good; }
+	&.palette-deuteranopia .reward .kind { color: $deuteranopia-good; }
+	&.palette-deuteranopia .reward.open .kind { color: $muted; }
+	&.palette-deuteranopia .verify.bad { color: $deuteranopia-bad; }
+	&.palette-tritanopia.won .verdict { color: $tritanopia-good; }
+	&.palette-tritanopia.lost .verdict { color: $tritanopia-bad; }
+	&.palette-tritanopia .verify.ok { color: $tritanopia-good; }
+	&.palette-tritanopia .reward .kind { color: $tritanopia-good; }
+	&.palette-tritanopia .reward.open .kind { color: $muted; }
+	&.palette-tritanopia .verify.bad { color: $tritanopia-bad; }
+}

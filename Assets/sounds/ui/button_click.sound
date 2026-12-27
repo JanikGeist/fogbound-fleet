@@ -1,0 +1,1 @@
+{"UI":true,"Volume":"1","Pitch":"0.98,1.02","SelectionMode":"RandomExclusive","Sounds":["sounds/ui/button_click_01.vsnd","sounds/ui/button_click_02.vsnd","sounds/ui/button_click_03.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"UI"},"__references":[],"__version":1}

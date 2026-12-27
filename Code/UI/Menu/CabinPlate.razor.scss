@@ -1,0 +1,104 @@
+@import "/UI/Styles/theme.scss";
+@import "/UI/Styles/plate.scss";
+
+@mixin cabin-palette( $good, $bad, $warn ) {
+	.good { color: $good; }
+	.bad { color: $bad; }
+	.warn { color: $warn; }
+}
+
+CabinPlate {
+	@include plate;
+
+	FlagImage {
+		flex-shrink: 0;
+		background-size: 100% 100%;
+	}
+
+	.design {
+		width: 300px;
+		height: 200px;
+	}
+
+	.deal {
+		width: 380px;
+	}
+
+	.strong {
+		font-size: 22px;
+	}
+
+	.seat {
+		flex-direction: row;
+		align-items: center;
+		gap: 18px;
+		margin-top: 4px;
+
+		FlagImage {
+			width: 120px;
+			height: 80px;
+		}
+
+		.who {
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		.player {
+			font-size: 28px;
+			font-weight: 600;
+		}
+
+		TitleLine {
+			height: 28px;
+			font-size: 20px;
+		}
+	}
+
+	.again {
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		margin-top: 4px;
+	}
+
+	&.large-ui {
+		gap: 24px;
+		padding: 16px 22px;
+
+		.design {
+			width: 210px;
+			height: 140px;
+		}
+
+		.deal {
+			width: 290px;
+		}
+
+		.menu-button {
+			padding: 10px 8px;
+			font-size: 19px;
+			white-space: nowrap;
+		}
+
+		.info .name {
+			font-size: 25px;
+		}
+
+		.player {
+			font-size: 23px;
+		}
+	}
+
+	&.palette-protanopia {
+		@include cabin-palette( $protanopia-good, $protanopia-bad, $protanopia-warn );
+	}
+
+	&.palette-deuteranopia {
+		@include cabin-palette( $deuteranopia-good, $deuteranopia-bad, $deuteranopia-warn );
+	}
+
+	&.palette-tritanopia {
+		@include cabin-palette( $tritanopia-good, $tritanopia-bad, $tritanopia-warn );
+	}
+}

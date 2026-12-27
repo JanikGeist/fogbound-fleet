@@ -1,0 +1,16 @@
+{
+  "Id": "midday",
+  "NameToken": "menu.time.midday",
+  "SunElevation": 15,
+  "SunAzimuth": 0,
+  "SunAzimuthStacked": -40,
+  "SunColor": "1,0.96,0.9,1",
+  "SunIntensity": 2.0,
+  "AmbientColor": "0.32,0.38,0.45,1",
+  "SkyTint": "1,1,1,1",
+  "Grade": "1,1,1,1",
+  "FogTint": "0.7,0.8,0.9,1",
+  "SeaFogTint": "0.86,0.91,0.95,1",
+  "__references": [],
+  "__version": 0
+}

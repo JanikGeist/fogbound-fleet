@@ -1,0 +1,10 @@
+// Paint of the propeller (tools/blender/props.py).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/orders/propeller_paint.png"
+	g_flPaintRoughness "0.360"
+	g_flPaintMetalness "0.000"
+}

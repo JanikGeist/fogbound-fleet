@@ -1,0 +1,141 @@
+@import "/UI/Styles/theme.scss";
+
+// The place of the ControlsHint: bottom right in placement, bottom left in battle (.left), as narrow as the fleet columns.
+TutorialPanel {
+	position: absolute;
+	right: 24px;
+	bottom: 80px; // above the icon buttons (BattleUi .corner)
+	width: 336px;
+	@include card;
+	padding: 14px 16px 12px;
+	background-color: $panel-solid;
+	border-left: 2px solid $accent;
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+	font-family: $font;
+	color: $text;
+
+	&.left {
+		right: auto;
+		left: 24px;
+		bottom: 24px;
+		width: 300px;
+	}
+
+	// The move is made: what to read now happens on the water.
+	&.watching .lesson-text {
+		color: $muted;
+	}
+
+	.lesson-head {
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+		margin-bottom: 6px;
+	}
+
+	.lesson-title {
+		flex-grow: 1;
+		font-size: 17px;
+		font-weight: 700;
+	}
+
+	.lesson-step {
+		font-size: 13px;
+		color: $muted;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.page {
+		width: 28px;
+		height: 28px;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-radius: 4px;
+		color: $accent;
+		cursor: pointer;
+		pointer-events: all;
+
+		i {
+			font-size: 22px;
+		}
+
+		&:hover {
+			background-color: rgba(40, 80, 100, 0.9);
+		}
+
+		&.off {
+			opacity: 0.25;
+			pointer-events: none;
+		}
+	}
+
+	.lesson-kind {
+		margin-top: 8px;
+		font-size: 15px;
+		font-weight: 700;
+		color: $accent;
+	}
+
+	ControlsSection {
+		margin-top: 8px;
+
+		.control-row {
+			.keys {
+				font-size: 13px;
+			}
+
+			.action {
+				font-size: 14px;
+			}
+		}
+	}
+
+	.lesson-text {
+		font-size: 15px;
+	}
+
+	.lesson-do {
+		margin-top: 8px;
+		font-size: 16px;
+		font-weight: 600;
+		color: $accent;
+	}
+
+	.lesson-reward {
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		margin-top: 10px;
+		font-size: 15px;
+		font-weight: 600;
+
+		i {
+			font-size: 20px;
+			color: $accent;
+		}
+
+		.reward-name {
+			flex-grow: 1;
+		}
+	}
+
+	.lesson-foot {
+		flex-direction: row;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: 12px;
+	}
+
+	.lesson-button {
+		@include button;
+		padding: 6px 10px;
+		font-size: 13px;
+		white-space: nowrap;
+
+		&.primary {
+			font-weight: 600;
+		}
+	}
+}

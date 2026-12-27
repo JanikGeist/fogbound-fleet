@@ -1,0 +1,304 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Match;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits PanelComponent
+@namespace Schiffe.UI
+
+@* Root of the battle scene UI: placement, battle HUD and result screen (GDD §6, §10; architecture §5.6). *@
+<root>
+	@if ( Director is { IsOnline: true, Session: null } )
+	{
+		<div class="online-wait">
+			<label class="msg">@Loc.T( Director.Net.IsHost ? "online.match.wait_guest" : "online.match.wait_host" )</label>
+			<button class="pause-button" onclick=@LeaveMatch>@Loc.T( "online.match.menu" )</button>
+		</div>
+	}
+	else if ( Director?.Online is { Aborted: true } )
+	{
+		<div class="online-wait">
+			<label class="msg bad">@Loc.T( "online.error.aborted" )</label>
+			<button class="pause-button primary" onclick=@LeaveMatch>@Loc.T( "online.match.menu" )</button>
+		</div>
+	}
+	else if ( Director?.Session is not null )
+	{
+		@if ( Director.Online is not null )
+		{
+			<OnlineBar Director=@Director />
+		}
+
+		@if ( Director.Phase == MatchPhase.Setup )
+		{
+			<div class="online-wait">
+				<label class="msg">@Loc.T( "online.match.connecting" )</label>
+			</div>
+		}
+		else if ( Director.Phase == MatchPhase.Placement )
+		{
+			<PlacementPanel Director=@Director Controller=@Controller />
+		}
+		else if ( Director.ResultReady )
+		{
+			<ResultPanel Director=@Director />
+		}
+		else
+		{
+			<BattlePanel Director=@Director ShowLog=@_showLog />
+			<CoinFlipPanel Director=@Director />
+		}
+	}
+
+	@if ( _pause == PauseState.Closed && ShowTutorial )
+	{
+		<TutorialSpotlight Director=@Director Controller=@Controller />
+		<TutorialPanel Director=@Director Controller=@Controller Closed=@CloseTutorial />
+	}
+
+	@if ( _pause == PauseState.Closed && HintId is { } hint )
+	{
+		<ControlsHint class=@( InBattle ? "left" : "" ) HintId=@hint Title=@( hint == Hints.FleetOrders ? "controls.section.orders" : "controls.title" ) Rows=@HintRows Acknowledged=@StateHasChanged />
+	}
+
+	@if ( Following && _pause == PauseState.Closed )
+	{
+		<div class="launch-hint">
+			<label class="key">@Loc.T( "controls.launch.back.keys" )</label>
+			<label>@Loc.T( "controls.launch.back" )</label>
+		</div>
+	}
+
+	<div class="corner @(Director?.ResultReady == true ? "result" : "")">
+		@if ( InBattle )
+		{
+			<button class="icon-button @(_showLog ? "on" : "")" tooltip=@Loc.T( _showLog ? "battle.hud.log.hide" : "battle.hud.log.show" ) onclick=@ToggleLog>
+				<i>history</i>
+			</button>
+			<button class="icon-button @(Director.IsCameraLocked ? "on" : "")" tooltip=@Loc.T( Director.IsCameraLocked ? "battle.hud.camera.locked" : "battle.hud.camera.auto" ) onclick=@ToggleCameraLock>
+				<i>@(Director.IsCameraLocked ? "lock" : "lock_open")</i>
+			</button>
+		}
+		<button class="icon-button" tooltip=@Loc.T( "pause.menu" ) onclick=@TogglePause><i>menu</i></button>
+	</div>
+
+	@if ( _pause != PauseState.Closed )
+	{
+		<div class="pause-backdrop">
+			<div class="pause-card @_pause.ToString().ToLowerInvariant()">
+				@if ( _pause == PauseState.Menu )
+				{
+					<label class="pause-title">@Loc.T( "pause.title" )</label>
+					<div class="pause-rule"></div>
+					<button class="pause-button primary" onclick=@Close>@Loc.T( "pause.resume" )</button>
+					<button class="pause-button" onclick=@( () => Open( PauseState.Controls ) )>@Loc.T( "pause.controls" )</button>
+					<button class="pause-button" onclick=@( () => Open( PauseState.Settings ) )>@Loc.T( "menu.settings" )</button>
+					<button class="pause-button" onclick=@OpenPlatformMenu>@Loc.T( "pause.sbox" )</button>
+					<div class="pause-gap"></div>
+					@if ( CanSurrender )
+					{
+						<button class="pause-button danger" onclick=@( () => Open( PauseState.Surrender ) )>@Loc.T( "battle.hud.forfeit" )</button>
+					}
+					<button class="pause-button" onclick=@LeaveMatch>@Loc.T( "pause.leave" )</button>
+				}
+				else if ( _pause == PauseState.Surrender )
+				{
+					<label class="pause-title">@Loc.T( "battle.hud.forfeit.confirm" )</label>
+					<div class="pause-rule"></div>
+					<label class="pause-text">@Loc.T( "pause.surrender.text" )</label>
+					<div class="pause-row">
+						<button class="pause-button" onclick=@( () => Open( PauseState.Menu ) )>@Loc.T( "pause.cancel" )</button>
+						<button class="pause-button danger" onclick=@Surrender>@Loc.T( "pause.surrender.yes" )</button>
+					</div>
+				}
+				else if ( _pause == PauseState.Controls )
+				{
+					<ControlsPanel Closed=@OpenMenu />
+				}
+				else
+				{
+					<SettingsPanel Closed=@OpenMenu />
+				}
+			</div>
+		</div>
+	}
+</root>
+
+@code
+{
+	/// <summary>The match whose state is shown (found in the scene if left empty).</summary>
+	[Property] public MatchDirector Director { get; set; }
+
+	/// <summary>Placement input (found in the scene if left empty).</summary>
+	[Property] public PlacementController Controller { get; set; }
+
+	private enum PauseState
+	{
+		Closed,
+		Menu,
+		Settings,
+		Controls,
+		Surrender,
+	}
+
+	private PauseState _pause;
+
+	/// <summary>Surrender is offered in the battle phase only, offline and online alike (as the HUD's forfeit button was).</summary>
+	private bool CanSurrender => Director?.Session is not null && Director.Phase == MatchPhase.Battle && !Director.ResultReady;
+
+	/// <summary>The shot log and the camera lock are battle controls: placement and the result screen don't have them.</summary>
+	private bool InBattle => CanSurrender;
+
+	private bool _showLog = true;
+	private TutorialGuide _closedTutorial; // the one whose last card the player has closed
+
+	/// <summary>The lesson card stands in for the controls hints. It stays through the last card until the player closes that.</summary>
+	private bool ShowTutorial => Director?.Tutorial is { } guide && guide != _closedTutorial && Director.Phase is MatchPhase.Placement or MatchPhase.Battle;
+
+	/// <summary>The one-time controls hint for the current phase, or null when there is none or it was acknowledged.</summary>
+	private string HintId
+	{
+		get
+		{
+			if ( Director?.Session is null || Director.ResultReady || Director.Settings.Tutorial )
+			{
+				return null;
+			}
+
+			// The briefing comes first: in the calm of the placement, or in the battle if it was not read there.
+			if ( Director.HasOrders && Director.Phase is MatchPhase.Placement or MatchPhase.Battle && !ProgressStore.HasSeen( Hints.FleetOrders ) )
+			{
+				return Hints.FleetOrders;
+			}
+
+			var id = Director.Phase switch
+			{
+				MatchPhase.Placement => Hints.PlacementControls,
+				MatchPhase.Battle => Hints.BattleControls,
+				_ => null,
+			};
+			return id is not null && !ProgressStore.HasSeen( id ) ? id : null;
+		}
+	}
+
+	private ControlsList.Row[] HintRows => HintId == Hints.FleetOrders ? ControlsList.OrderRules : Director?.Phase == MatchPhase.Placement ? ControlsList.PlacementHint : ControlsList.BattleHint;
+
+	protected override void OnStart()
+	{
+		_ = SettingsStore.Current;
+		Loc.ReloadInEditor();
+		AudioMixers.Ensure();
+		Director ??= Scene.GetAllComponents<MatchDirector>().FirstOrDefault();
+		Controller ??= Scene.GetAllComponents<PlacementController>().FirstOrDefault();
+		if ( Controller is not null )
+		{
+			Controller.Director ??= Director;
+		}
+	}
+
+	protected override void OnUpdate()
+	{
+		UiInputState.PointerOverUi = Panel is not null && Panel.HasHovered;
+		SettingsStore.ApplyUiScale( this );
+		if ( Director?.Tutorial is { IsRunning: false } && !ProgressStore.HasSeen( Hints.FleetOrdersTutorial ) )
+		{
+			ProgressStore.MarkSeen( Hints.FleetOrdersTutorial );
+			ProgressStore.MarkSeen( Hints.FleetOrders ); // the lessons said what the briefing says
+		}
+
+		// Esc opens our pause menu instead of the engine's, which has a button there. On a sub-page it goes back to the menu, on
+		// the menu it closes it. What is in hand goes back first: a chosen order in battle, a ship or emplacement in placement.
+		if ( Input.EscapePressed )
+		{
+			Input.EscapePressed = false;
+			var placing = Director?.Phase == MatchPhase.Placement;
+			if ( _pause == PauseState.Closed && (placing ? Controller?.CancelByKey() : Director?.CancelOrder()) == true ) UiSounds.Drop();
+			else if ( _pause == PauseState.Closed ) OpenMenu(); else if ( _pause == PauseState.Menu ) Close(); else Open( PauseState.Menu );
+		}
+
+		// The battle ended while the confirm step was open: nothing left to surrender.
+		if ( _pause == PauseState.Surrender && !CanSurrender )
+		{
+			_pause = PauseState.Menu;
+		}
+
+		UiInputState.Modal = _pause != PauseState.Closed;
+		TacticalCamera.InputEnabled = !UiInputState.Modal;
+		TacticalCamera.OverviewKeyEnabled = Director?.Phase == MatchPhase.Battle && !Director.ResultReady;
+	}
+
+	private void TogglePause()
+	{
+		UiSounds.Click();
+		if ( _pause == PauseState.Closed ) OpenMenu(); else Close();
+	}
+
+	private void CloseTutorial()
+	{
+		UiSounds.Click();
+		_closedTutorial = Director.Tutorial;
+	}
+
+	private void ToggleLog()
+	{
+		UiSounds.Click();
+		_showLog = !_showLog;
+	}
+
+	private void ToggleCameraLock()
+	{
+		UiSounds.Click();
+		Director.ToggleCameraLock();
+	}
+
+	private void OpenMenu() => _pause = PauseState.Menu;
+
+	private void Open( PauseState page )
+	{
+		UiSounds.Click();
+		_pause = page;
+	}
+
+	private void OpenPlatformMenu()
+	{
+		UiSounds.Click();
+		Sandbox.Game.Overlay.ShowPauseMenu();
+	}
+
+	private void Surrender()
+	{
+		UiSounds.Click();
+		_pause = PauseState.Closed;
+		if ( CanSurrender )
+		{
+			Director.Forfeit();
+		}
+	}
+
+	private void Close()
+	{
+		UiSounds.Click();
+		_pause = PauseState.Closed;
+	}
+
+	private void LeaveMatch()
+	{
+		UiSounds.Click();
+		_pause = PauseState.Closed;
+		MatchLaunch.ReturnToMenu();
+	}
+
+	protected override void OnDestroy()
+	{
+		UiInputState.PointerOverUi = false;
+		UiInputState.Modal = false;
+		TacticalCamera.InputEnabled = true;
+		TacticalCamera.OverviewKeyEnabled = false;
+		PointerInput.Override = null;
+	}
+
+	private static bool Following => TacticalCamera.Current is { IsFollowing: true };
+
+	protected override int BuildHash() => HashCode.Combine( Director?.Session, Director?.Phase, Director?.ResultReady, Loc.LanguageCode, _pause, Director?.IsOnline, HashCode.Combine( Director?.Online?.Aborted, HintId, Director?.IsCameraLocked, _showLog, Following, ShowTutorial ) );
+}

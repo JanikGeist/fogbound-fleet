@@ -1,0 +1,23 @@
+{
+  "Id": "clear",
+  "NameToken": "menu.weather.clear",
+  "WaveHeight": 1800,
+  "WaveLength": 6400,
+  "WaveWidth": 6400,
+  "WaveSteepness": 0.95,
+  "WaveDirection": 50,
+  "WaveSpeed": 1.8,
+  "CrossSea": 1.1,
+  "CloudCover": 0.12,
+  "Haze": 0.1,
+  "WindDirection": 50,
+  "WindSpeed": 9,
+  "SeaWind": 24,
+  "CrestFoamCut": 0.2,
+  "FoamAmount": 1.4,
+  "CloudShadow": 0.3,
+  "LowCloud": 0.0,
+  "AmbienceId": "sea_clear",
+  "__references": [],
+  "__version": 0
+}

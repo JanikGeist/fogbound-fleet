@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in the game doesn't work.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Screenshots can be dropped in here.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where?
+      options:
+        - Match against the AI
+        - Online match, I was the host
+        - Online match, I joined
+        - Online lobby
+        - Menu, shipyard, cabin or shop
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: At the bottom right of the main menu.
+      placeholder: "1.0.0"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Rules, map and weather, your graphics card, or lines from the s&box console. Please leave out personal data.

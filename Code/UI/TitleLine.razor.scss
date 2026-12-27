@@ -1,0 +1,41 @@
+TitleLine {
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	color: #e8f0f4;
+
+	label {
+		white-space: nowrap;
+	}
+
+	EmblemImage {
+		width: 1em;
+		height: 1em;
+		flex-shrink: 0;
+		background-size: contain;
+	}
+
+	&.tone-cyan {
+		color: #6fe3ff;
+
+		EmblemImage {
+			background-image-tint: #6fe3ff;
+		}
+	}
+
+	&.tone-brass {
+		color: #f0c878;
+
+		EmblemImage {
+			background-image-tint: #f0c878;
+		}
+	}
+
+	&.tone-red {
+		color: #ff9a8c;
+
+		EmblemImage {
+			background-image-tint: #ff9a8c;
+		}
+	}
+}

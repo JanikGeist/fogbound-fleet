@@ -1,0 +1,10 @@
+// Paint of the fireboat (tools/blender/props.py).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/orders/fireboat_paint.png"
+	g_flPaintRoughness "0.480"
+	g_flPaintMetalness "0.000"
+}

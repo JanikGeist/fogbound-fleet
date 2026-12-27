@@ -1,0 +1,107 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Progress;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The purchase panel under the ship: what the skin is on the left, what can be done with it on the right. Every state is said in words. *@
+@{
+	var item = Shop.Subject;
+	var status = Shop.StatusOf( item );
+	var ship = ShopTexts.Ship( Shop.ShipId );
+	var ships = ShopState.ShipsFor( Shop.Selected );
+}
+<root>
+	<div class="info">
+		@if ( status == ShopStatus.Asking )
+		{
+			<PurchaseAsk Item=@item Warning=@NotIncluded />
+		}
+		else
+		{
+			<label class="section">@Loc.T( $"shop.fits.{item.Kind.ToString().ToLowerInvariant()}" )</label>
+			<label class="name">@ShopTexts.Name( item )</label>
+			<label class="hint">@ShopTexts.Ships( item )</label>
+			@if ( Shop.Colours.Count > 1 )
+			{
+				<div class="colours">
+					@foreach ( var id in Shop.Colours )
+					{
+						var colour = id;
+						var extra = ShopState.ExtraFor( Shop.Selected, colour );
+						<button class="colour @(Shop.ColourOf( Shop.Selected ) == colour ? "selected" : "")" onclick=@( () => Pick( colour ) ) onmouseover=@Hover>
+							<CamoSwatch ClassId=@Shop.ModelFor( Shop.Selected ) Paint=@( new ShipPaint( Shop.Selected.Id, colour ) ) />
+							<label>@Loc.T( Camouflages.ColourToken( colour ) )</label>
+							@if ( extra is not null && !Shipyard.Owns( extra.Id ) )
+							{
+								<AnchorAmount Text=@AnchorTexts.Number( extra.Price ) />
+							}
+						</button>
+					}
+				</div>
+			}
+			@if ( item == Shop.Selected && Shop.MissingExtra is { } separate )
+			{
+				<label class="hint">@Loc.T( "shop.separate", "Colour", Loc.T( Camouflages.ColourToken( separate.Colour ) ) )</label>
+			}
+		}
+	</div>
+
+	<div class="deal">
+		@switch ( status )
+		{
+			case ShopStatus.Owned:
+				<div class="line start good"><i>check</i><label>@Loc.T( "shop.owned" )</label></div>
+				<button class="menu-button primary" onclick=@( () => Equip( false ) ) onmouseover=@Hover>@Loc.T( "shop.equip", "Ship", ship )</button>
+				@if ( ships.Count > 1 )
+				{
+					<button class="menu-button" onclick=@( () => Equip( true ) ) onmouseover=@Hover>@Loc.T( ships.Count == 2 ? "shop.equip_both" : "shop.equip_all" )</button>
+				}
+				break;
+			case ShopStatus.Worn:
+				var everywhere = ships.All( s => Shop.Wears( s, Shop.Selected ) );
+				<div class="line start good"><i>check</i><label>@(everywhere && ships.Count > 1 ? Loc.T( "shop.worn_all" ) : Loc.T( "shop.worn_on", "Ship", ship ))</label></div>
+				@if ( !everywhere )
+				{
+					<button class="menu-button" onclick=@( () => Equip( true ) ) onmouseover=@Hover>@Loc.T( ships.Count == 2 ? "shop.equip_both" : "shop.equip_all" )</button>
+				}
+				break;
+			case ShopStatus.WrongShip:
+				var other = item.Ships[0];
+				<div class="line"><AnchorAmount class="price" Text=@AnchorTexts.Number( item.Price ) /></div>
+				<label class="warn">@Loc.T( "shop.wrong_ship", "Ship", ship )</label>
+				<button class="menu-button primary" onclick=@( () => OnShip?.Invoke( other ) ) onmouseover=@Hover>@Loc.T( "shop.show_on", "Ship", ShopTexts.Ship( other ) )</button>
+				break;
+			default:
+				<PurchaseDeal Purchase=@Shop.Purchase Item=@item />
+				break;
+		}
+	</div>
+</root>
+
+@code
+{
+	[Parameter] public ShopState Shop { get; set; }
+	[Parameter] public Action<string> OnShip { get; set; }
+
+	private void Hover() => UiSounds.Hover();
+
+	private void Pick( string colour )
+	{
+		UiSounds.Click();
+		Shop.SelectColour( colour );
+	}
+
+	private void Equip( bool all )
+	{
+		UiSounds.Click();
+		Shop.Equip( all );
+	}
+
+	/// <summary>Said before a scheme is bought in a colour that costs extra.</summary>
+	private string NotIncluded => Shop.Subject == Shop.Selected && Shop.MissingExtra is { } without ? Loc.T( "shop.not_included", "Colour", Loc.T( Camouflages.ColourToken( without.Colour ) ) ) : null;
+
+	protected override int BuildHash() => Shop?.Hash ?? 0;
+}

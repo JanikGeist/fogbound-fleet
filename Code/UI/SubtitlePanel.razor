@@ -1,0 +1,39 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits PanelComponent
+@namespace Schiffe.UI
+
+@* Subtitles of the radio callouts (audio direction §3.4, §4: every voice line has one). Fed by SubtitleBus. *@
+<root class="@(AboveOrders ? "above-orders" : "")">
+	@if ( Caption.Length > 0 )
+	{
+		<label class="caption">@Caption</label>
+	}
+	@if ( Line.Length > 0 )
+	{
+		<label class="line @(SubtitleBus.Own ? "own" : "enemy")">@Line</label>
+	}
+</root>
+
+@code
+{
+	private string Line => SubtitleBus.Current();
+
+	private MatchDirector _director;
+
+	/// <summary>The order bar has the bottom of the screen in a Fleet Orders battle: the subtitles sit above it.</summary>
+	private bool AboveOrders
+	{
+		get
+		{
+			_director ??= Scene.GetAllComponents<MatchDirector>().FirstOrDefault();
+			return _director is { HasOrders: true, ResultReady: false };
+		}
+	}
+
+	private string Caption => CaptionBus.Current();
+
+	protected override int BuildHash() => System.HashCode.Combine( Line, Caption, AboveOrders );
+}

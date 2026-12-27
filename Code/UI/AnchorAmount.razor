@@ -1,0 +1,24 @@
+@using Sandbox;
+@using Sandbox.UI;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* An amount of anchors: number and icon together, so the brass colour never carries the meaning alone. The parent sets the font size. *@
+<root>
+	<label class="amount">@Text</label>
+	<i>anchor</i>
+	@if ( Note is not null )
+	{
+		<label class="note">@Note</label>
+	}
+</root>
+
+@code
+{
+	[Parameter] public string Text { get; set; }
+
+	/// <summary>A word behind the icon, or null.</summary>
+	[Parameter] public string Note { get; set; }
+
+	protected override int BuildHash() => HashCode.Combine( Text, Note );
+}

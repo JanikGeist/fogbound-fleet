@@ -1,0 +1,22 @@
+{
+  "Id": "dawn",
+  "NameToken": "menu.time.dawn",
+  "SunElevation": 7,
+  "SunAzimuth": 14,
+  "SunAzimuthStacked": 42,
+  "SunColor": "0.82,0.84,1,1",
+  "SunIntensity": 1.7,
+  "AmbientColor": "0.30,0.35,0.48,1",
+  "SkyTint": "0.80,0.86,1,1",
+  "Grade": "0.94,0.97,1.04,1",
+  "FogTint": "0.74,0.80,0.92,1",
+  "SeaFogTint": "0.80,0.87,0.98,1",
+  "Mist": 0.25,
+  "GradeTemperature": 8200,
+  "GradeSaturation": 0.92,
+  "GradeContrast": 1.0,
+  "GradeVignette": 0.18,
+  "GradeBloom": 1.15,
+  "__references": [],
+  "__version": 0
+}

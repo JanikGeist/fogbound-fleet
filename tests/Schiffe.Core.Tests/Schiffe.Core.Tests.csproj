@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+		<IsTestProject>true</IsTestProject>
+		<RootNamespace>Schiffe.Core.Tests</RootNamespace>
+		<RunSettingsFilePath>$(MSBuildProjectDirectory)/coverage.runsettings</RunSettingsFilePath>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- Core is compiled as source (no s&box reference); it must also build inside the engine. -->
+		<Compile Include="../../Code/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
+		<!-- Engine-free parts of the Game and Presentation layers (no Sandbox types; the tests enforce that). -->
+		<Compile Include="../../Code/Game/MatchSetup.cs;../../Code/Game/IMatchSession.cs;../../Code/Game/OnlineMatchSession.cs;../../Code/Game/OnlineLink.cs;../../Code/Game/OnlineCoordinator.cs;../../Code/Game/OnlineSetup.cs;../../Code/Game/LobbyRoom.cs;../../Code/Game/Camouflages.cs;../../Code/Game/SeatControllers.cs;../../Code/Game/OrderSlot.cs;../../Code/Game/FleetPlacement.cs;../../Code/Game/EmplacementPlacement.cs;../../Code/Game/MatchSession.cs;../../Code/Game/SetupChoices.cs;../../Code/Game/Tutorial.cs;../../Code/Game/Credits.cs" Link="Game/%(Filename)%(Extension)" />
+		<Compile Include="../../Code/Presentation/ZoneGridMath.cs;../../Code/Presentation/ShotTiming.cs;../../Code/Presentation/OrderTiming.cs;../../Code/Presentation/FogField.cs;../../Code/Presentation/BattlefieldLayouts.cs;../../Code/Presentation/CameraRigMath.cs;../../Code/Presentation/FireBudget.cs;../../Code/Presentation/ShotMix.cs;../../Code/Audio/SoundIds.cs;../../Code/Presentation/FloatGridMath.cs;../../Code/Presentation/IslandShape.cs;../../Code/Presentation/WeatherMath.cs;../../Code/Presentation/OceanMath.cs;../../Code/Presentation/WaterMesh.cs" Link="Presentation/%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Engine-free battle UI models (placement cursor, shot feed, aiming). -->
+		<Compile Include="../../Code/Game/PlacementCursor.cs;../../Code/Game/BattleFeed.cs;../../Code/Game/UiInputState.cs" Link="Game/%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+		<PackageReference Include="MSTest" Version="4.5.3" />
+		<PackageReference Include="coverlet.collector" Version="10.1.1" />
+	</ItemGroup>
+
+</Project>

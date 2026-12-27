@@ -1,0 +1,146 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Orders;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* Placement (GDD §6.1): fleet tray on the left, hint and reason above the action bar. *@
+<root class="placement @UiPalette.Css @SettingsStore.LargeUiCss">
+	<div class="title">
+		<label>@Loc.T( "battle.place.title" )</label>
+		@if ( Reason is { } reason )
+		{
+			<label class="reason bad">@reason</label>
+		}
+		else if ( Cursor?.IsHolding == true && Controller.PreviewVisible )
+		{
+			<label class="reason good">@Loc.T( "battle.place.ok" )</label>
+		}
+	</div>
+
+	<div class="side" @ref="Side">
+		<div class="card tray fleet-tray">
+			<label class="heading">@Loc.T( "battle.place.tray" )</label>
+			@for ( var i = 0; i < Placement.Count; i++ )
+			{
+				var slot = i;
+				var cls = Placement.Classes[slot];
+				var held = Cursor?.HeldSlot == slot;
+				var focused = Cursor?.FocusedSlot == slot;
+				var placed = Placement[slot] is not null;
+				<div class="ship @(held ? "held" : "") @(focused ? "focused" : "") @(placed ? "placed" : "") @(Cursor?.Selected == slot ? "selected" : "")"
+					tooltip=@StateText( held, placed ) onmousedown=@( () => Controller.BeginFromTray( slot, Side.Box.Rect ) )>
+					<div class="name">@Loc.Ship( cls.Id )</div>
+					<div class="pips">
+						@for ( var n = 0; n < cls.Length; n++ )
+						{
+							<div class="pip"></div>
+						}
+					</div>
+				</div>
+			}
+		</div>
+
+		@if ( Built.IsActive )
+		{
+			<div class="card tray defence-tray" tooltip=@Loc.T( "emplacement.missing" )>
+				<div class="heading huts">
+					<label>@Loc.T( "emplacement.title" )</label>
+					@for ( var i = 0; i < Emplacements.PerSide; i++ )
+					{
+						<i class="hut @(i < Built.Chosen ? "built" : "")">cottage</i>
+					}
+				</div>
+				@foreach ( var kind in Emplacements.All )
+				{
+					var k = kind;
+					var held = Controller?.HeldEmplacement == k;
+					var placed = Built.CellOf( k ) is not null;
+					<div class="ship emplacement @RowClass( k ) @(held ? "held" : "") @(placed ? "placed" : "")" tooltip=@( SettingsStore.LargeUiCss == "" ? "" : Does( k ) ) onmousedown=@( () => Controller.BeginEmplacement( k ) )>
+						<div class="text">
+							<label class="name">@EmplacementView.NameOf( k )</label>
+							@if ( SettingsStore.LargeUiCss == "" )
+							{
+								<label class="does">@Does( k )</label>
+							}
+						</div>
+						<div class="mark">@(held ? "●" : placed ? "✓" : "\u00A0")</div>
+					</div>
+				}
+			</div>
+		}
+
+		<div class="actions @(Locked ? "disabled" : "")">
+			<div class="button" tooltip=@Loc.T( "battle.place.randomize" ) onclick=@( () => Controller.Randomize() )><i>casino</i></div>
+			<div class="button" tooltip=@Loc.T( "battle.place.clear" ) onclick=@( () => Controller.Clear() )><i>delete_sweep</i></div>
+		</div>
+		<div class="button primary ready @(Complete && !Locked ? "" : "disabled")" onclick=@( () => Controller.Ready() )>@Loc.T( "battle.place.ready" )</div>
+		@if ( !Placement.IsComplete )
+		{
+			<div class="hint missing">@Loc.T( "battle.place.ready.missing" )</div>
+		}
+
+		<div class="hint">@Loc.T( HintToken )</div>
+	</div>
+</root>
+
+@code
+{
+	[Parameter] public MatchDirector Director { get; set; }
+
+	[Parameter] public PlacementController Controller { get; set; }
+
+	FleetPlacement Placement => Director.Placement;
+
+	EmplacementPlacement Built => Director.Session.Emplacements;
+
+	bool Complete => Placement.IsComplete && Built.IsComplete;
+
+	/// <summary>Online: the fleet is locked and the opponent is still placing.</summary>
+	bool Locked => Director.Online?.LocalReady ?? false;
+
+	PlacementCursor Cursor => Controller?.Cursor;
+
+	/// <summary>The left column; a placed ship is lifted once it is dragged out of it.</summary>
+	Panel Side { get; set; }
+
+	string HintToken => Controller?.HeldEmplacement is { } inHand ? (inHand == EmplacementKind.Mine ? "emplacement.hint.mine" : "emplacement.hint") : Cursor?.IsHolding == true ? "battle.place.hint.held"
+		: Cursor?.FocusedSlot is not null ? "battle.place.hint.focused"
+		: "battle.place.hint.idle";
+
+	string Reason => Controller?.Reason();
+
+	/// <summary>The class of an emplacement's row, for the tutorial's spotlight.</summary>
+	internal static string RowClass( EmplacementKind kind ) => $"row-{kind.ToString().ToLowerInvariant()}";
+
+	static string Does( EmplacementKind kind ) => Loc.T( $"emplacement.{kind.ToString().ToLowerInvariant()}.does" );
+
+	string StateText( bool held, bool placed ) => Loc.T( held ? "battle.place.state.held" : placed ? "battle.place.state.placed" : "battle.place.state.tray" );
+
+	protected override int BuildHash()
+	{
+		var h = new HashCode();
+		h.Add( Controller?.Version );
+		h.Add( Placement?.IsComplete );
+		h.Add( Controller?.HeldEmplacement is { } held ? (int)held + 1 : 0 );
+		foreach ( var e in Director?.Session?.Emplacements.Placed ?? System.Array.Empty<Emplacement>() )
+		{
+			h.Add( e );
+		}
+
+		h.Add( Locked );
+		h.Add( Reason );
+		h.Add( Controller?.PreviewVisible );
+		h.Add( Loc.LanguageCode );
+		h.Add( UiPalette.Css );
+		h.Add( SettingsStore.LargeUiCss );
+		for ( var i = 0; i < (Placement?.Count ?? 0); i++ )
+		{
+			h.Add( Placement[i] is not null );
+		}
+
+		return h.ToHashCode();
+	}
+}

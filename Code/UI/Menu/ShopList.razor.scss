@@ -1,0 +1,156 @@
+@import "/UI/Styles/theme.scss";
+
+ShopList {
+	flex-direction: column;
+	flex-grow: 1;
+	flex-shrink: 1;
+	min-height: 0;
+	gap: 12px;
+
+	> * {
+		flex-shrink: 0;
+	}
+
+	.on {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+
+		.ship-name {
+			font-size: 20px;
+			font-weight: 600;
+		}
+	}
+
+	.ship-row {
+		flex-direction: row;
+		gap: 8px;
+	}
+
+	.pick, .item {
+		background-color: rgba( 30, 55, 78, 0.6 );
+		border: 2px solid rgba( 150, 190, 215, 0.2 );
+		border-radius: 6px;
+		cursor: pointer;
+
+		&:hover {
+			background-color: rgba( 55, 95, 128, 0.95 );
+		}
+
+		&.selected {
+			background-color: rgba( 30, 105, 140, 0.95 );
+			border-color: $accent;
+		}
+	}
+
+	.pick {
+		flex-grow: 1;
+		flex-basis: 0;
+		height: 62px;
+		padding: 6px;
+
+		.shape {
+			width: 100%;
+			height: 100%;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+		}
+
+		// Can't wear the selected skin.
+		&.unfit {
+			border-style: dashed;
+
+			.shape {
+				opacity: 0.35;
+			}
+		}
+	}
+
+	.items {
+		flex-direction: column;
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-basis: 0;
+		min-height: 0;
+		gap: 10px;
+		overflow-y: scroll;
+
+		> * {
+			flex-shrink: 0;
+		}
+	}
+
+	// A category's heading: a click folds it.
+	.fold {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 4px 6px;
+		border-radius: 4px;
+		cursor: pointer;
+
+		&:hover {
+			background-color: rgba( 55, 95, 128, 0.6 );
+		}
+
+		i {
+			font-family: "Material Icons";
+			font-size: 24px;
+		}
+	}
+
+	.grid {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+
+	.item {
+		flex-direction: column;
+		width: 258px;
+		padding: 6px 6px 8px 6px;
+		gap: 3px;
+
+		CamoSwatch {
+			width: 100%;
+			height: 104px;
+			margin-bottom: 3px;
+			background-size: cover;
+			background-position: center;
+			border-radius: 4px;
+		}
+
+		.name {
+			padding: 0 6px;
+			font-size: 20px;
+			font-weight: 600;
+		}
+
+		.only {
+			padding: 0 6px;
+			font-size: 15px;
+			color: #8fc6e0;
+		}
+
+		.state {
+			padding: 0 6px;
+			height: 26px;
+			flex-direction: row;
+			align-items: center;
+			gap: 6px;
+			font-size: 18px;
+
+			i {
+				font-family: "Material Icons";
+				font-size: 20px;
+			}
+		}
+
+		AnchorAmount {
+			padding: 0 6px;
+			height: 26px;
+			font-size: 19px;
+		}
+	}
+}
