@@ -18,6 +18,8 @@
 	"audio.callout.defeat": "We've lost the fleet.",
 	"audio.callout.enemy_airstrike": "Enemy planes inbound!",
 	"audio.callout.enemy_broadside": "Enemy broadside!",
+	"audio.callout.enemy_bracket": "Enemy bracket fire!",
+	"audio.callout.enemy_sonar": "Enemy sonar!",
 	"audio.callout.enemy_spotterplane": "Enemy spotter plane overhead!",
 	"audio.callout.enemy_torpedo": "Torpedo in the water!",
 	"audio.callout.enemy_rapidfire": "Rapid fire, take cover!",
@@ -28,5 +30,10 @@
 	"audio.caption.anti_air": "[anti-aircraft fire]",
 	"audio.caption.torpedo_net": "[torpedo explodes in the net]",
 	"audio.caption.listening_post": "[sonar ping]",
-	"audio.caption.mine": "[sea mine explodes]"
+	"audio.caption.mine": "[sea mine explodes]",
+	"audio.caption.jamming_station": "[radio jamming]",
+	"audio.caption.coastal_battery": "[battery alarm siren]",
+	"audio.caption.decoy_hulk": "[timber splinters]",
+	"audio.caption.sonar": "[sonar pulse]",
+	"audio.caption.sonar_echo": "[sonar echo]"
 }

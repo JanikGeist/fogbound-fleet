@@ -45,8 +45,13 @@ public class EmplacementTests
 		}
 
 		public Table( bool unlocked, params Emplacement[] defence )
+			: this( unlocked, Array.Empty<Emplacement>(), defence )
 		{
-			Keepers = new IFleetKeeper[] { new LocalFleetKeeper( Map, Rules(), TestFleet() ), new LocalFleetKeeper( Map, Rules(), TestFleet(), defence ) };
+		}
+
+		public Table( bool unlocked, Emplacement[] own, Emplacement[] defence )
+		{
+			Keepers = new IFleetKeeper[] { new LocalFleetKeeper( Map, Rules(), TestFleet(), own ), new LocalFleetKeeper( Map, Rules(), TestFleet(), defence ) };
 			Ok( Match.Start() );
 			Ok( Match.CommitFleet( 0, 5 ) );
 			Ok( Match.CommitFleet( 1, 5 ) );
@@ -81,11 +86,28 @@ public class EmplacementTests
 			Answer();
 		}
 
+		public void Battery()
+		{
+			Ok( Match.FireSalvo( Match.CurrentSeat, Match.CounterTargets! ) );
+			Answer();
+		}
+
 		public void Order( FleetOrder order )
 		{
 			Events.Clear();
 			Ok( Match.GiveOrder( Match.CurrentSeat, order, Keepers[Match.CurrentSeat] ) );
 			Answer();
+		}
+
+		/// <summary>Both sides shoot at empty water until seat 0 can give the order again.</summary>
+		public void WaitFor( OrderKind order )
+		{
+			while ( Match.CurrentSeat != 0 || Match.OrderCooldown( 0, order ) > 0 )
+			{
+				var board = Match.TargetBoardOf( Match.CurrentSeat );
+				var fleet = TestFleet();
+				Fire( Map.WaterCells.Last( c => board.CanShell( c ) && fleet.ShipIndexAt( c ) < 0 ).ToString() );
+			}
 		}
 
 		public string Shots() => Text( Events.OfType<ShotResolved>().Select( s => s.Target ) );
@@ -110,20 +132,19 @@ public class EmplacementTests
 	}
 
 	[TestMethod]
-	public void TwoDifferentKindsAndTheDummyOnTheirOwnIslands()
+	public void TwoDifferentKindsOnTheirOwnIslands()
 	{
 		bool Valid( params Emplacement[] list ) => Emplacements.IsValid( Map, list );
-		var dummy = E( EmplacementKind.Dummy, "J6" );
-		Assert.IsTrue( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ), dummy ) );
-		Assert.IsTrue( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.Mine, "A1" ), dummy ) );
-		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), dummy ), "too few" );
-		Assert.IsTrue( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ) ), "the dummy is optional" );
-		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ), E( EmplacementKind.ListeningPost, "J6" ) ), "three real ones" );
-		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "C2" ), dummy ), "same island" );
-		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.AntiAir, "I2" ), dummy ), "same kind" );
-		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "A1" ), E( EmplacementKind.TorpedoNet, "I2" ), dummy ), "on water" );
-		Assert.IsFalse( Valid( E( EmplacementKind.Mine, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ), dummy ), "mine on land" );
-		Assert.IsFalse( Valid( E( (EmplacementKind)9, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ), dummy ), "unknown kind" );
+		Assert.IsTrue( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ) ) );
+		Assert.IsTrue( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.Mine, "A1" ) ) );
+		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ) ), "too few" );
+		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ), E( EmplacementKind.ListeningPost, "J6" ) ), "three" );
+		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.TorpedoNet, "C2" ) ), "same island" );
+		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( EmplacementKind.AntiAir, "I2" ) ), "same kind" );
+		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "A1" ), E( EmplacementKind.TorpedoNet, "I2" ) ), "on water" );
+		Assert.IsFalse( Valid( E( EmplacementKind.Mine, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ) ), "mine on land" );
+		Assert.IsFalse( Valid( E( (EmplacementKind)9, "B2" ), E( EmplacementKind.TorpedoNet, "I2" ) ), "unknown kind" );
+		Assert.IsFalse( Valid( E( EmplacementKind.AntiAir, "B2" ), E( (EmplacementKind)3, "I2" ) ), "the dummy of 1.0.0" );
 	}
 
 	[TestMethod]
@@ -178,7 +199,7 @@ public class EmplacementTests
 	[DataRow( "J6", 0 )]
 	public void AMineOrADestroyedEmplacementAsFirstHitUnlocksTheOrders( string cell, int wait )
 	{
-		var t = new Table( false, E( EmplacementKind.Mine, "K3" ), E( EmplacementKind.Dummy, "J6" ) );
+		var t = new Table( false, E( EmplacementKind.Mine, "K3" ), E( EmplacementKind.TorpedoNet, "J6" ) );
 		t.Fire( "K1" );
 		t.Fire( "K1" );
 		t.Fire( "B2" );
@@ -186,7 +207,7 @@ public class EmplacementTests
 		Assert.IsFalse( t.Match.OrdersUnlocked, "water and empty land" );
 		t.Fire( cell );
 		Assert.IsTrue( t.Match.OrdersUnlocked );
-		Assert.AreEqual( FleetOrders.All.Length, t.Match.AvailableOrders( 1, t.Keepers[1] ).Count, "both fleets" );
+		Assert.AreEqual( FleetOrders.Of( Rules() ).Length, t.Match.AvailableOrders( 1, t.Keepers[1] ).Count, "both fleets" );
 		Assert.IsTrue( FleetOrders.All.All( k => t.Match.OrderCooldown( 0, k ) == wait ) );
 	}
 
@@ -195,30 +216,33 @@ public class EmplacementTests
 	{
 		var board = new TargetBoard( Map, Rules() );
 		board.AddSite( C( "J6" ), null );
-		Assert.AreEqual( 0.2, OrderPlanner.ChanceOf( EmplacementKind.AntiAir, board ), 1e-9, "two of four chosen, the dummy for sure" );
+		Assert.AreEqual( 0.2, OrderPlanner.ChanceOf( EmplacementKind.AntiAir, board ), 1e-9, "one of the five on land" );
+		Assert.AreEqual( 0, OrderPlanner.ChanceOf( EmplacementKind.Mine, board ), "seen on land" );
+		Assert.IsTrue( board.HulkPossible );
 		board.AddSite( C( "B2" ), EmplacementKind.TorpedoNet );
 		Assert.AreEqual( 0, OrderPlanner.ChanceOf( EmplacementKind.TorpedoNet, board ) );
-		Assert.AreEqual( 0.2, OrderPlanner.ChanceOf( EmplacementKind.AntiAir, board ), 1e-9 );
+		Assert.AreEqual( 0.25, OrderPlanner.ChanceOf( EmplacementKind.AntiAir, board ), 1e-9 );
+		Assert.IsFalse( board.HulkPossible, "both are found" );
+		Assert.IsFalse( board.SiteFits( C( "F5" ), null ), "both are found" );
 		Assert.AreEqual( C( "J6" ), OrderPlanner.EmplacementToShell( board ), "may be a battery" );
-		board.Apply( C( "A1" ), ShotResult.Mine );
-		Assert.AreEqual( 0, OrderPlanner.ChanceOf( EmplacementKind.AntiAir, board ), "both choices are known: it is the dummy" );
+		board.Apply( C( "J6" ), ShotResult.Destroyed( EmplacementKind.AntiAir ) );
 		Assert.IsNull( OrderPlanner.EmplacementToShell( board ) );
 	}
 
 	[TestMethod]
 	public void AntiAirStopsPlanesWhereTheyComeInRange()
 	{
-		var t = new Table( E( EmplacementKind.AntiAir, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		var t = new Table( E( EmplacementKind.AntiAir, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.AirStrike, C( "A8" ), 0 ) );
 		Assert.AreEqual( "A8 B8 C8 D8 E8 F8 G8", t.Shots(), "range starts at H" );
 		Assert.AreEqual( E( EmplacementKind.AntiAir, "J6" ), t.Acted()!.Acting.Single() );
 		Assert.AreEqual( 1, t.Match.CurrentSeat );
 
-		t = new Table( E( EmplacementKind.AntiAir, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		t = new Table( E( EmplacementKind.AntiAir, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.AirStrike, C( "A8" ), 2 ) );
 		Assert.AreEqual( "K8 J8 I8", t.Shots(), "three bombs always fall" );
 
-		t = new Table( E( EmplacementKind.AntiAir, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		t = new Table( E( EmplacementKind.AntiAir, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.AirStrike, C( "A11" ), 0 ) );
 		Assert.IsNull( t.Acted(), "out of range" );
 	}
@@ -226,7 +250,7 @@ public class EmplacementTests
 	[TestMethod]
 	public void AntiAirShootsDownASpotterPlaneAndReloads()
 	{
-		var t = new Table( E( EmplacementKind.AntiAir, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		var t = new Table( E( EmplacementKind.AntiAir, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.SpotterPlane, C( "G6" ) ) );
 		Assert.AreEqual( 0, t.Acted()!.CellsLeft.Length );
 		Assert.AreEqual( 0, t.Events.OfType<ScanResolved>().Count() );
@@ -249,16 +273,16 @@ public class EmplacementTests
 	[TestMethod]
 	public void ANetStopsTheTorpedoBesideItsIslandUnlessAShipIsHitFirst()
 	{
-		var t = new Table( E( EmplacementKind.TorpedoNet, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		var t = new Table( E( EmplacementKind.TorpedoNet, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.Torpedo, C( "A9" ), 0 ) );
 		Assert.IsNull( t.Acted(), "the shore of another island ends the run first" );
 
-		t = new Table( E( EmplacementKind.TorpedoNet, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		t = new Table( E( EmplacementKind.TorpedoNet, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.Torpedo, C( "K1" ), 3 ) );
 		Assert.IsNull( t.Acted(), "the destroyer on K11 stops it first" );
 		Assert.AreEqual( "K11", t.Shots() );
 
-		t = new Table( E( EmplacementKind.TorpedoNet, "I2" ), E( EmplacementKind.Dummy, "B2" ) );
+		t = new Table( E( EmplacementKind.TorpedoNet, "I2" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.Torpedo, C( "H1" ), 1 ) );
 		Assert.AreEqual( "H1", t.Shots() );
 		Assert.AreEqual( EmplacementKind.TorpedoNet, t.Acted()!.Acting.Single().Kind );
@@ -277,13 +301,13 @@ public class EmplacementTests
 	[TestMethod]
 	public void AListeningPostNamesASmallerAreaAndTheDestroyers()
 	{
-		var t = new Table( E( EmplacementKind.ListeningPost, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		var t = new Table( E( EmplacementKind.ListeningPost, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.Broadside, C( "F8" ) ) );
 		var area = t.Events.OfType<AreaGivenAway>().Single().Area;
 		Assert.AreEqual( 2, Quarters.LevelOf( area ) );
 		Assert.AreEqual( area, t.Match.TargetBoardOf( 1 ).QuarterOf( new ShipClassId( "battleship" ) ) );
 
-		t = new Table( E( EmplacementKind.ListeningPost, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		t = new Table( E( EmplacementKind.ListeningPost, "J6" ) );
 		t.Order( FleetOrder.Rapid( C( "K1" ), C( "K2" ), C( "K3" ), C( "K4" ) ) );
 		Assert.AreEqual( 3, t.Match.TargetBoardOf( 1 ).QuarterOf( new ShipClassId( "destroyer" ) ) );
 	}
@@ -291,7 +315,7 @@ public class EmplacementTests
 	[TestMethod]
 	public void AScanSeesAnEmplacementButNotItsKindAndAShotDestroysIt()
 	{
-		var t = new Table( E( EmplacementKind.ListeningPost, "B2" ), E( EmplacementKind.Dummy, "J6" ) );
+		var t = new Table( E( EmplacementKind.ListeningPost, "B2" ), E( EmplacementKind.TorpedoNet, "J6" ) );
 		t.Order( FleetOrder.Aimed( OrderKind.SpotterPlane, C( "J6" ) ) );
 		Assert.AreEqual( "J6", Text( t.Events.OfType<ScanResolved>().Single().Sites ) );
 		Assert.IsNull( t.Match.TargetBoardOf( 0 ).SiteAt( C( "J6" ) )!.Kind );
@@ -302,7 +326,7 @@ public class EmplacementTests
 		t.Answer();
 		var site = t.Match.TargetBoardOf( 0 ).SiteAt( C( "J6" ) )!;
 		Assert.IsTrue( site.Destroyed );
-		Assert.AreEqual( EmplacementKind.Dummy, site.Kind, "destroying it tells" );
+		Assert.AreEqual( EmplacementKind.TorpedoNet, site.Kind, "destroying it tells" );
 		t.Fire( "A11" );
 		Assert.AreEqual( RejectReason.AlreadyShot, t.Match.Fire( 0, C( "J6" ) ).Reason );
 	}
@@ -328,10 +352,171 @@ public class EmplacementTests
 		Assert.AreNotEqual( C( "J6" ), new HardAi().ChooseTarget( board, Rules(), new DeterministicRng( 1 ) ) );
 	}
 
+	private static readonly FleetOrder Broadside = FleetOrder.Aimed( OrderKind.Broadside, C( "E5" ) );
+
+	[TestMethod]
+	public void AJammedOrderNamesNoAreaAndTheNextOneStartsWithTheQuarter()
+	{
+		var t = new Table( true, new[] { E( EmplacementKind.JammingStation, "F5" ) }, new[] { E( EmplacementKind.AntiAir, "B2" ) } );
+		t.Order( Broadside );
+		var given = t.Events.OfType<OrderGiven>().Single();
+		Assert.IsNull( given.Quarter );
+		Assert.AreEqual( C( "F5" ), given.Jammer );
+		var known = t.Match.TargetBoardOf( 1 );
+		Assert.IsNull( known.QuarterOf( new ShipClassId( "battleship" ) ) );
+		Assert.AreEqual( new EmplacementSite( C( "F5" ), EmplacementKind.JammingStation, false, 12 ), known.SiteAt( C( "F5" ) ) );
+		t.WaitFor( OrderKind.Broadside );
+		t.Order( FleetOrder.Aimed( OrderKind.Broadside, C( "H8" ) ) );
+		given = t.Events.OfType<OrderGiven>().Single();
+		Assert.AreEqual( 0, given.Quarter, "still loading, and the first area to be named is the whole quarter" );
+		Assert.IsNull( given.Jammer );
+		t.WaitFor( OrderKind.Broadside );
+		t.Order( FleetOrder.Aimed( OrderKind.Broadside, C( "E8" ) ) );
+		Assert.IsNotNull( t.Events.OfType<OrderGiven>().Single().Jammer, "loaded again" );
+	}
+
+	[TestMethod]
+	public void RapidFireNeedsNoJammingAndADestroyedStationIsSilent()
+	{
+		var own = new[] { E( EmplacementKind.JammingStation, "F5" ) };
+		var t = new Table( true, own, Array.Empty<Emplacement>() );
+		t.Order( FleetOrder.Rapid( C( "A11" ), C( "B11" ), C( "C11" ), C( "D11" ) ) );
+		Assert.IsNull( t.Events.OfType<OrderGiven>().Single().Jammer );
+		t = new Table( true, own, Array.Empty<Emplacement>() );
+		t.Fire( "K2" );
+		t.Fire( "F5" );
+		Assert.AreEqual( 0, t.Match.OrderCommand( 0, Broadside, t.Keepers[0] ).Quarter );
+		var faked = t.Match.OrderCommand( 0, Broadside, t.Keepers[0] ) with { Quarter = null, Jammer = C( "F5" ) };
+		Assert.AreEqual( RejectReason.InvalidOrder, t.Match.CheckOrder( faked ) );
+		Assert.AreEqual( RejectReason.InvalidOrder, t.Match.CheckOrder( faked with { Jammer = C( "A5" ) } ), "in the water" );
+	}
+
+	[TestMethod]
+	public void AListeningPostGetsOnlyTheUsualAreaOfAJammedOrder()
+	{
+		var t = new Table( true, new[] { E( EmplacementKind.JammingStation, "F5" ) }, new[] { E( EmplacementKind.ListeningPost, "B2" ) } );
+		t.Order( Broadside );
+		Assert.AreEqual( 0, t.Events.OfType<AreaGivenAway>().Single().Area, "the quarter, not half of it" );
+	}
+
+	[TestMethod]
+	public void ACoastalBatteryFiresIntoTheNamedAreaBeforeTheNextTurn()
+	{
+		var t = new Table( E( EmplacementKind.CoastalBattery, "F5" ) );
+		t.Order( Broadside );
+		Assert.AreEqual( E( EmplacementKind.CoastalBattery, "F5" ), t.Acted()!.Acting.Single() );
+		Assert.AreEqual( 5, t.Acted()!.CellsLeft.Length, "the broadside itself lands in full" );
+		Assert.AreEqual( TurnCause.CounterShot, t.Events.OfType<TurnStarted>().Single().Cause );
+		Assert.AreEqual( 1, t.Match.CurrentSeat );
+		var targets = t.Match.CounterTargets!;
+		Assert.AreEqual( Emplacements.CoastalShots, targets.Distinct().Count() );
+		Assert.IsTrue( targets.All( c => Quarters.Contains( 0, c, Map ) && Map.IsWater( c ) ) );
+		Assert.AreEqual( 0, t.Match.AvailableOrders( 1, t.Keepers[1] ).Count, "the shot comes first" );
+		Assert.AreEqual( RejectReason.WrongPhase, t.Match.GiveOrder( 1, Broadside, t.Keepers[1] ).Reason );
+		Assert.AreEqual( RejectReason.NotTheBatterysTarget, t.Match.Fire( 1, C( "K9" ) ).Reason, "nobody chooses the cells" );
+		Assert.AreEqual( RejectReason.NotTheBatterysTarget, t.Match.Fire( 1, targets[0] ).Reason, "both or none" );
+		var waits = FleetOrders.All.Select( k => t.Match.OrderCooldown( 1, k ) ).ToList();
+		var turn = t.Match.TurnNumber;
+
+		t.Events.Clear();
+		t.Battery();
+		Assert.AreEqual( 2, t.Events.OfType<ShotResolved>().Count( s => s.Attacker == 1 ) );
+		Assert.AreEqual( TurnCause.ExtraShot, t.Events.OfType<TurnStarted>().Single().Cause );
+		Assert.AreEqual( 1, t.Match.CurrentSeat );
+		Assert.AreEqual( turn + 1, t.Match.TurnNumber );
+		Assert.IsNull( t.Match.CounterTargets );
+		CollectionAssert.AreEqual( waits, FleetOrders.All.Select( k => t.Match.OrderCooldown( 1, k ) ).ToList(), "nothing counts down for it" );
+		Assert.AreEqual( FleetOrders.Of( Rules() ).Length, t.Match.AvailableOrders( 1, t.Keepers[1] ).Count );
+		t.Fire( "K9" );
+		Assert.AreEqual( 0, t.Match.CurrentSeat );
+		t.WaitFor( OrderKind.Broadside );
+		t.Order( FleetOrder.Aimed( OrderKind.Broadside, C( "E7" ) ) );
+		Assert.IsNull( t.Acted(), "still loading" );
+	}
+
+	[TestMethod]
+	public void AMineHitByTheBatteryDelaysNothing()
+	{
+		var battery = new[] { E( EmplacementKind.CoastalBattery, "F5" ) };
+		var t = new Table( battery );
+		t.Order( Broadside );
+		var target = t.Match.CounterTargets![0];
+		t = new Table( true, new[] { new Emplacement( EmplacementKind.Mine, target ) }, battery );
+		t.Order( Broadside );
+		Assert.AreEqual( target, t.Match.CounterTargets![0], "the seed decides" );
+		t.Events.Clear();
+		t.Battery();
+		Assert.AreEqual( ShotOutcome.Mine, t.Events.OfType<ShotResolved>().First().Result.Outcome );
+		Assert.AreEqual( 0, t.Match.OrderCooldown( 1, OrderKind.Broadside ) );
+		t.Fire( "K9" );
+		Assert.AreEqual( 0, t.Match.OrderCooldown( 1, OrderKind.Broadside ) );
+	}
+
+	[TestMethod]
+	public void ACoastalBatteryStaysSilentOutOfRangeAndWithoutAnArea()
+	{
+		var battery = new[] { E( EmplacementKind.CoastalBattery, "F5" ) };
+		var t = new Table( battery );
+		t.Order( FleetOrder.Aimed( OrderKind.Broadside, C( "I8" ) ) );
+		Assert.IsNull( t.Acted(), "nothing falls near it" );
+		t = new Table( true, new[] { E( EmplacementKind.JammingStation, "F5" ) }, battery );
+		t.Order( Broadside );
+		Assert.IsNull( t.Acted(), "a jammed order gives it nothing to aim at" );
+		Assert.IsNull( t.Match.CounterTargets );
+	}
+
+	[TestMethod]
+	public void ADecoyHulkCountsInAScanUntilItIsShelled()
+	{
+		var t = new Table( E( EmplacementKind.DecoyHulk, "E6" ) );
+		t.Order( FleetOrder.Aimed( OrderKind.SpotterPlane, C( "E6" ) ) );
+		Assert.IsNull( t.Acted() );
+		var scan = t.Events.OfType<ScanResolved>().Single();
+		Assert.AreEqual( 1, scan.Area.Count );
+		Assert.AreEqual( 0, scan.Sites.Length, "nothing gives it away" );
+		t.Fire( "E6" );
+		var board = t.Match.TargetBoardOf( 0 );
+		Assert.AreEqual( CellState.Miss, board.StateAt( C( "E6" ) ) );
+		Assert.AreEqual( new EmplacementSite( C( "E6" ), EmplacementKind.DecoyHulk, true, 0 ), board.SiteAt( C( "E6" ) ) );
+		Assert.AreEqual( 0, board.LeftIn( scan.Area ).Ships );
+		Assert.AreEqual( SpottedState.Empty, board.SpottedAt( C( "D5" ) ) );
+	}
+
+	[TestMethod]
+	public void AHulkIsNoFirstHitAndStopsATorpedo()
+	{
+		var hulk = E( EmplacementKind.DecoyHulk, "E8" );
+		var t = new Table( false, hulk );
+		t.Fire( "E8" );
+		Assert.IsFalse( t.Match.OrdersUnlocked, "scrap counts as a miss" );
+		t = new Table( hulk );
+		t.Order( FleetOrder.Aimed( OrderKind.Torpedo, C( "A8" ), 0 ) );
+		Assert.AreEqual( "A8 B8 C8 D8 E8", t.Shots() );
+	}
+
+	[TestMethod]
+	public void AFullCountIsOnlyCertainWhenNoHulkCanBeThere()
+	{
+		var board = new TargetBoard( Map, Rules() );
+		board.AddSpotted( new SpottedArea( new[] { C( "A5" ), C( "A6" ) }, 2 ) );
+		Assert.AreEqual( SpottedState.Unknown, board.SpottedAt( C( "A5" ) ) );
+		board.AddSite( C( "B2" ), EmplacementKind.TorpedoNet );
+		board.AddSite( C( "F5" ), EmplacementKind.AntiAir );
+		Assert.AreEqual( SpottedState.Ship, board.SpottedAt( C( "A5" ) ) );
+	}
+
+	[TestMethod]
+	public void MineAndHulkShareTheWaterButNotACell()
+	{
+		Assert.IsTrue( Emplacements.IsValid( Map, new[] { E( EmplacementKind.Mine, "A1" ), E( EmplacementKind.DecoyHulk, "A2" ) } ) );
+		Assert.IsFalse( Emplacements.IsValid( Map, new[] { E( EmplacementKind.Mine, "A1" ), E( EmplacementKind.DecoyHulk, "A1" ) } ) );
+		Assert.IsFalse( Emplacements.IsValid( Map, new[] { E( EmplacementKind.Mine, "A1" ), E( EmplacementKind.DecoyHulk, "B2" ) } ), "a hulk floats" );
+	}
+
 	[TestMethod]
 	public void ADestroyedEmplacementNeverActsAndIsNoShipHit()
 	{
-		var t = new Table( E( EmplacementKind.AntiAir, "J6" ), E( EmplacementKind.Dummy, "B2" ) );
+		var t = new Table( E( EmplacementKind.AntiAir, "J6" ) );
 		t.Fire( "J6" );
 		t.Fire( "K2" );
 		Assert.AreEqual( 1, t.Match.TargetBoardOf( 0 ).Count( CellState.Hit ), "only the carrier" );
@@ -386,7 +571,7 @@ public class EmplacementTests
 	public void EveryDifficultyPlaysLegalMatchesThatReplay( string map )
 	{
 		var acted = new HashSet<EmplacementKind>();
-		var mines = 0;
+		int mines = 0, hulks = 0, jammed = 0, countered = 0;
 		foreach ( var ai in Enum.GetValues<AiDifficulty>() )
 		{
 			for ( var seed = 1UL; seed <= 20; seed++ )
@@ -394,6 +579,9 @@ public class EmplacementTests
 				var match = EmplacementDuel.Play( map, ai, null, null, seed, e =>
 				{
 					mines += e is ShotResolved { Result.Outcome: ShotOutcome.Mine } ? 1 : 0;
+					hulks += e is ShotResolved { Result.Emplacement: EmplacementKind.DecoyHulk } ? 1 : 0;
+					jammed += e is OrderGiven { Jammer: not null } ? 1 : 0;
+					countered += e is TurnStarted { Cause: TurnCause.CounterShot } ? 1 : 0;
 					if ( e is EmplacementsActed a )
 					{
 						acted.UnionWith( a.Acting.Select( x => x.Kind ) );
@@ -403,8 +591,8 @@ public class EmplacementTests
 			}
 		}
 
-		Assert.AreEqual( map == "open_sea" ? 0 : 3, acted.Count );
-		Assert.AreEqual( map != "open_sea", mines > 0 );
+		Assert.AreEqual( map == "open_sea" ? 0 : 4, acted.Count );
+		Assert.IsTrue( new[] { mines, hulks, jammed, countered }.All( n => n > 0 == (map != "open_sea") ), $"mines {mines}, hulks {hulks}, jammed {jammed}, countered {countered}" );
 	}
 
 	/// <summary>Every pair of kinds against random ones, Hard against Hard. Each map is its own test, so they can run side by side.</summary>

@@ -1,0 +1,10 @@
+// Paint of the decoyhulk_wreck (tools/blender/emplacements.py).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/emplacements/decoyhulk_wreck_paint.png"
+	g_flPaintRoughness "0.550"
+	g_flPaintMetalness "0.000"
+}

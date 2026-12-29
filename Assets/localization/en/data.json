@@ -4,6 +4,8 @@
 	"ship.cruiser.name": "Cruiser",
 	"ship.submarine.name": "Submarine",
 	"ship.destroyer.name": "Destroyer",
+	"ship.battlecruiser.name": "Battlecruiser",
+	"ship.frigate.name": "Frigate",
 	"rules.classic.name": "Classic",
 	"rules.classic.desc": "One shot per turn. Find and sink all five ships before the enemy sinks yours.",
 	"rules.full_fleet.name": "Full Fleet",

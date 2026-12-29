@@ -5,7 +5,7 @@
 @inherits Panel
 @namespace Schiffe.UI
 
-@* The five fleet orders below the grid (GDD §4.4, §10): one card per ship with its state in words. What the chosen order would do stands in the message at the top (BattlePanel). *@
+@* The orders of the five ships below the grid (GDD §4.4, §10): one card per ship with its state in words. What the chosen order would do stands in the message at the top (BattlePanel). *@
 <root class="order-bar @UiPalette.Css">
 	<div class="cards @(Director.CanGiveOrder ? "" : "waiting") @(CoversOwnGrid ? "away" : "")">
 		@for ( var i = 0; i < Director.Orders.Count; i++ )
@@ -67,7 +67,8 @@
 			_ => slot.Kind switch
 			{
 				OrderKind.Torpedo => "order.state.upto",
-				OrderKind.RapidFire => "order.state.shots",
+				OrderKind.RapidFire or OrderKind.Bracket => "order.state.shots",
+				OrderKind.Sonar => "order.state.range",
 				_ => "order.state.cells",
 			},
 		};

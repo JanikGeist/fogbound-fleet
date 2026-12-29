@@ -465,9 +465,11 @@ MenuRoot {
 			}
 		}
 
+		// Two in a row, so seven ships leave room for the patterns.
 		.ships {
-			flex-direction: column;
-			gap: 6px;
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 8px;
 		}
 
 		.ship, .camo {
@@ -489,23 +491,33 @@ MenuRoot {
 		.ship {
 			flex-direction: row;
 			align-items: center;
-			gap: 16px;
-			padding: 6px 8px 6px 16px;
+			gap: 8px;
+			width: 262px;
+			padding: 4px 6px 4px 12px;
+
+			.what {
+				flex-direction: column;
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-width: 0;
+			}
 
 			.name {
-				flex-grow: 1;
-				font-size: 21px;
+				font-size: 19px;
 				font-weight: 600;
+				white-space: nowrap;
 			}
 
 			.wears {
-				font-size: 18px;
+				font-size: 16px;
 				opacity: 0.8;
+				white-space: nowrap;
 			}
 
 			CamoSwatch {
-				width: 92px;
+				width: 76px;
 				height: 40px;
+				flex-shrink: 0;
 			}
 		}
 
@@ -572,7 +584,7 @@ MenuRoot {
 		padding: 20px 32px;
 
 		.ship {
-			padding: 2px 8px 2px 16px;
+			padding: 0px 6px 0px 12px;
 
 			CamoSwatch {
 				height: 32px;
@@ -837,6 +849,7 @@ MenuRoot {
 
 		.credit-section {
 			flex-direction: column;
+			flex-shrink: 0; // the list scrolls instead of squeezing the lines into each other
 			gap: 4px;
 
 			.section {
@@ -848,6 +861,7 @@ MenuRoot {
 
 			.credit {
 				flex-direction: column;
+				flex-shrink: 0;
 				padding-left: 14px;
 			}
 
@@ -859,6 +873,7 @@ MenuRoot {
 			.desc {
 				font-size: 15px;
 				opacity: 0.75;
+				flex-shrink: 0;
 				padding-left: 14px;
 			}
 

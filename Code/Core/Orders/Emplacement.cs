@@ -6,7 +6,7 @@ using Schiffe.Core.Grid;
 
 namespace Schiffe.Core.Orders;
 
-/// <summary>What a player can build to counter fleet orders (GDD §4.6): on an island, the mine in open water. The values are stored in records.</summary>
+/// <summary>What a player can build to counter fleet orders (GDD §4.6): on an island, the mine and the decoy hulk in open water. The values are stored in records.</summary>
 public enum EmplacementKind
 {
 	/// <summary>Shoots down air strikes and spotter planes near it.</summary>
@@ -18,14 +18,22 @@ public enum EmplacementKind
 	/// <summary>Makes an enemy order give away a smaller area, the destroyer's too.</summary>
 	ListeningPost = 2,
 
-	/// <summary>Does nothing. A spotter plane can't tell it from a real one. A player may build one on top of the two they choose.</summary>
-	Dummy = 3,
+	// 3 was the dummy, removed after 1.0.0 (ADR-0052). Don't use the number again.
 
 	/// <summary>Lies in open water and goes off once, when a shot or torpedo hits its cell: the shooter waits longer for every order.</summary>
 	Mine = 4,
+
+	/// <summary>Silences its owner's next order that would give away an area: none is named, and the ship's later orders start as if it had not been given.</summary>
+	JammingStation = 5,
+
+	/// <summary>Answers a broadside near it: it fires <see cref="Emplacements.CoastalShots"/> shots of its own into the area the battleship gave away, before its owner's next turn.</summary>
+	CoastalBattery = 6,
+
+	/// <summary>Lies in open water. A spotter plane counts it as a ship cell; it never gives itself away, only a shot at its cell does.</summary>
+	DecoyHulk = 7,
 }
 
-/// <summary>An emplacement and its cell: land, for a mine water.</summary>
+/// <summary>An emplacement and its cell: land, for a mine or a decoy hulk water.</summary>
 public readonly record struct Emplacement( EmplacementKind Kind, Coord Cell );
 
 /// <summary>What the enemy knows about an emplacement.</summary>
@@ -45,17 +53,19 @@ public static class Emplacements
 	/// <summary>How many of <see cref="Choices"/> each player builds, all of different kinds and on different islands.</summary>
 	public const int PerSide = 2;
 
-	/// <summary>The most a player can have: the chosen ones and the optional dummy.</summary>
-	public const int Total = PerSide + 1;
-
 	/// <summary>Turns a mine adds to the wait for every order of the seat that hit it.</summary>
 	public const int MineDelay = 2;
 
 	/// <summary>
 	/// Turns the enemy can use after an emplacement has acted, before it acts again. Longer than the pause between orders, so it can be baited;
-	/// longest for the listening post, which every order sets off.
+	/// longest for the listening post and the jamming station, which nearly every order sets off, and long for the coastal battery, which gives free shots.
 	/// </summary>
-	public static int ReloadOf( EmplacementKind kind ) => kind == EmplacementKind.ListeningPost ? 12 : 6;
+	public static int ReloadOf( EmplacementKind kind ) => kind switch
+	{
+		EmplacementKind.ListeningPost or EmplacementKind.JammingStation => 12,
+		EmplacementKind.CoastalBattery => 10,
+		_ => 6,
+	};
 
 	/// <summary>Water cells a torpedo net reaches from its island in every direction, diagonals included.</summary>
 	public const int NetRange = 2;
@@ -63,14 +73,24 @@ public static class Emplacements
 	/// <summary>Cells an anti-air battery reaches in every direction, diagonals included.</summary>
 	public const int AntiAirRange = 2;
 
+	/// <summary>Cells from a coastal battery in which a shell of a broadside sets it off, diagonals included.</summary>
+	public const int CoastalRange = 2;
+
+	/// <summary>Shots a coastal battery answers with.</summary>
+	public const int CoastalShots = 2;
+
 	/// <summary>The kinds a player chooses from, in menu order.</summary>
-	public static EmplacementKind[] Choices => new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet, EmplacementKind.ListeningPost, EmplacementKind.Mine };
+	public static EmplacementKind[] Choices => new[]
+	{
+		EmplacementKind.AntiAir, EmplacementKind.TorpedoNet, EmplacementKind.ListeningPost, EmplacementKind.JammingStation, EmplacementKind.CoastalBattery,
+		EmplacementKind.Mine, EmplacementKind.DecoyHulk,
+	};
 
-	/// <summary>All kinds, in menu order: the choices, then the dummy.</summary>
-	public static EmplacementKind[] All => new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet, EmplacementKind.ListeningPost, EmplacementKind.Mine, EmplacementKind.Dummy };
+	/// <summary>True for the kinds that lie in open water, where they are nobody's neighbour on an island.</summary>
+	public static bool IsAfloat( EmplacementKind kind ) => kind is EmplacementKind.Mine or EmplacementKind.DecoyHulk;
 
-	/// <summary>True if this kind goes on such a cell: a mine in water, everything else on land.</summary>
-	public static bool FitsTerrain( GridShape grid, EmplacementKind kind, Coord c ) => kind == EmplacementKind.Mine ? grid.IsWater( c ) : grid.IsLand( c );
+	/// <summary>True if this kind goes on such a cell: a mine or decoy hulk in water, everything else on land.</summary>
+	public static bool FitsTerrain( GridShape grid, EmplacementKind kind, Coord c ) => IsAfloat( kind ) ? grid.IsWater( c ) : grid.IsLand( c );
 
 	/// <summary>True if the map has enough islands. Without them the match is played without emplacements.</summary>
 	public static bool Fit( GridShape grid )
@@ -81,7 +101,7 @@ public static class Emplacements
 			islands = Math.Max( islands, n );
 		}
 
-		return islands >= Total;
+		return islands >= PerSide;
 	}
 
 	/// <summary>Number of the island per cell index, from 1; 0 for water. Land cells that share an edge are one island.</summary>
@@ -115,10 +135,14 @@ public static class Emplacements
 		return island;
 	}
 
-	/// <summary>True if a player may build exactly these: two choices, with or without the dummy. Whether a ship lies on the mine's cell is for the owner to check.</summary>
+	/// <summary>True if a player may build exactly these: two choices. Whether a ship lies on the cell of a mine or hulk is for the owner to check.</summary>
 	public static bool IsValid( GridShape grid, IReadOnlyList<Emplacement> emplacements )
 	{
-		var chosen = 0;
+		if ( emplacements.Count != PerSide )
+		{
+			return false;
+		}
+
 		var islands = Islands( grid );
 		for ( var i = 0; i < emplacements.Count; i++ )
 		{
@@ -128,22 +152,26 @@ public static class Emplacements
 				return false;
 			}
 
-			chosen += e.Kind == EmplacementKind.Dummy ? 0 : 1;
-
 			for ( var j = 0; j < i; j++ )
 			{
-				if ( emplacements[j].Kind == e.Kind || islands[grid.IndexOf( emplacements[j].Cell )] == islands[grid.IndexOf( e.Cell )] )
+				if ( emplacements[j].Kind == e.Kind || emplacements[j].Cell == e.Cell || SameIsland( grid, islands, emplacements[j].Cell, e.Cell ) )
 				{
 					return false;
 				}
 			}
 		}
 
-		return chosen == PerSide;
+		return true;
 	}
 
+	/// <summary>True if two cells are land of one island. <paramref name="islands"/> comes from <see cref="Islands"/>.</summary>
+	public static bool SameIsland( GridShape grid, int[] islands, Coord a, Coord b ) => grid.IsLand( a ) && islands[grid.IndexOf( a )] == islands[grid.IndexOf( b )];
+
 	/// <summary>True for a value of the enum.</summary>
-	public static bool IsKnown( EmplacementKind kind ) => kind is >= EmplacementKind.AntiAir and <= EmplacementKind.Mine;
+	public static bool IsKnown( EmplacementKind kind ) => Array.IndexOf( Choices, kind ) >= 0;
+
+	/// <summary>True if a shell on <paramref name="c"/> sets off a coastal battery on <paramref name="battery"/>.</summary>
+	public static bool InCoastalRange( Coord battery, Coord c ) => Math.Max( Math.Abs( battery.X - c.X ), Math.Abs( battery.Y - c.Y ) ) <= CoastalRange;
 
 	/// <summary>True if an anti-air battery on <paramref name="battery"/> reaches a cell.</summary>
 	public static bool InAntiAirRange( Coord battery, Coord c ) => Math.Max( Math.Abs( battery.X - c.X ), Math.Abs( battery.Y - c.Y ) ) <= AntiAirRange;

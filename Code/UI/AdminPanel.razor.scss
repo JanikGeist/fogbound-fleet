@@ -1,0 +1,88 @@
+@import "/UI/Styles/theme.scss";
+
+// The author's test tools: bottom left, flat enough to leave the own grid free for clicks.
+AdminPanel {
+	position: absolute;
+	left: 0;
+	bottom: 24px;
+	flex-direction: row;
+	align-items: flex-end;
+	pointer-events: none;
+	font-family: $font;
+	color: $text;
+	z-index: 50;
+
+	// The result bar needs the bottom of the screen.
+	&.away {
+		display: none;
+	}
+
+	.tab {
+		pointer-events: all;
+		cursor: pointer;
+		width: 30px;
+		height: 40px;
+		align-items: center;
+		justify-content: center;
+		background-color: $panel-solid;
+		border: 1px solid $line;
+		border-left: 0;
+		border-radius: 0 6px 6px 0;
+
+		i {
+			font-family: "Material Icons";
+			font-size: 18px;
+			color: $warn;
+			pointer-events: none;
+		}
+
+		&:hover {
+			border-color: $accent;
+		}
+	}
+
+	.tools {
+		@include card;
+		margin-left: 8px;
+		width: 520px;
+		padding: 8px 12px 10px;
+		background-color: $panel-solid;
+		border-left: 2px solid $warn;
+	}
+
+	.state {
+		font-size: 14px;
+		color: $muted;
+
+		&.wait {
+			color: $warn;
+		}
+	}
+
+	.what {
+		font-size: 13px;
+		color: $muted;
+		width: 76px;
+		flex-shrink: 0;
+		margin-top: 5px;
+	}
+
+	.line {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.tool {
+		@include button;
+		flex-shrink: 0;
+		white-space: nowrap;
+		font-size: 14px;
+		padding: 4px 9px;
+		margin: 5px 5px 0 0;
+
+		&.on {
+			border-color: $warn;
+			color: $warn;
+		}
+	}
+}

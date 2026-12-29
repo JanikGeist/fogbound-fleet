@@ -116,6 +116,11 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 			o["emplacements"] = true; // optional like fleetOrders
 		}
 
+		if ( r.ChooseShips )
+		{
+			o["chooseShips"] = true; // optional like fleetOrders
+		}
+
 		if ( r.TurnTimerSeconds is { } t )
 		{
 			o["turnTimer"] = t;
@@ -140,6 +145,7 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 			RevealOnSunk = ParseEnum<RevealOnSunk>( (string)o["revealOnSunk"]! ),
 			FleetOrders = o["fleetOrders"] is { } f && (bool)f,
 			Emplacements = o["emplacements"] is { } e2 && (bool)e2,
+			ChooseShips = o["chooseShips"] is { } cs && (bool)cs,
 			TurnTimerSeconds = o["turnTimer"] is { } t ? (int)t : null,
 			PlacementTimerSeconds = o["placementTimer"] is { } p ? (int)p : null,
 		};
@@ -232,6 +238,11 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 					order["quarter"] = quarter;
 				}
 
+				if ( c.Jammer is { } jammer )
+				{
+					order["jammer"] = WriteCoord( jammer );
+				}
+
 				return order;
 			case ResolveScanCommand c:
 				var scan = new JsonObject { ["t"] = "scan", ["seat"] = c.Seat, ["count"] = c.Count };
@@ -241,6 +252,14 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 				}
 
 				return scan;
+			case ResolveSonarCommand c:
+				var distances = new JsonArray();
+				foreach ( var d in c.Distances )
+				{
+					distances.Add( d );
+				}
+
+				return new JsonObject { ["t"] = "sonar", ["seat"] = c.Seat, ["distances"] = distances };
 			case DefendCommand c:
 				var acting = new JsonArray();
 				foreach ( var a in c.Acting )
@@ -283,6 +302,24 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 				return new JsonObject { ["t"] = "forfeit", ["seat"] = c.Seat };
 			case TimeOutCommand c:
 				return new JsonObject { ["t"] = "timeout", ["seat"] = c.Seat };
+			case AdminCommand c:
+				var tool = new JsonObject { ["t"] = "admin", ["seat"] = c.Seat, ["action"] = c.Action.ToString(), ["afloat"] = c.ShipsAfloat };
+				if ( c.Cells is { } touched )
+				{
+					tool["cells"] = WriteCoords( touched );
+				}
+
+				if ( c.Ship is { } moved )
+				{
+					tool["ship"] = moved.Value;
+				}
+
+				if ( c.Result is { } r )
+				{
+					tool["result"] = WriteCommand( new ResolveCommand( c.Seat, c.Cells![0], r ) );
+				}
+
+				return tool;
 			default:
 				throw new ArgumentException( "unknown command", nameof( command ) );
 		}
@@ -303,9 +340,17 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 				return new FireCommand( (int)o["seat"]!, ReadCoords( o["targets"]! ) );
 			case "order":
 				var order = new FleetOrder( ParseEnum<OrderKind>( (string)o["kind"]! ), ReadCoord( o["aim"]! ), (int)o["rotation"]!, ReadCoords( o["targets"]! ) );
-				return new GiveOrderCommand( (int)o["seat"]!, order, (int)o["strength"]!, o["quarter"] is { } q ? (int)q : null );
+				return new GiveOrderCommand( (int)o["seat"]!, order, (int)o["strength"]!, o["quarter"] is { } q ? (int)q : null, o["jammer"] is { } jn ? ReadCoord( jn ) : null );
 			case "scan":
 				return new ResolveScanCommand( (int)o["seat"]!, (int)o["count"]!, o["sites"] is { } sn ? ReadCoords( sn ) : null );
+			case "sonar":
+				var distances = new List<int>();
+				foreach ( var n in o["distances"]!.AsArray() )
+				{
+					distances.Add( (int)n! );
+				}
+
+				return new ResolveSonarCommand( (int)o["seat"]!, distances.ToArray() );
 			case "defend":
 				var acting = new List<Emplacement>();
 				foreach ( var n in o["acting"]!.AsArray() )
@@ -332,6 +377,9 @@ public sealed record MatchRecord( MatchSettings Settings, IReadOnlyList<MatchCom
 				return new ForfeitCommand( (int)o["seat"]! );
 			case "timeout":
 				return new TimeOutCommand( (int)o["seat"]! );
+			case "admin":
+				return new AdminCommand( (int)o["seat"]!, ParseEnum<AdminAction>( (string)o["action"]! ), o["cells"] is { } touched ? ReadCoords( touched ) : null,
+					o["result"] is { } rn ? ((ResolveCommand)ReadCommand( rn.AsObject() )).Result : null, (int)o["afloat"]!, o["ship"] is { } mn ? new ShipClassId( (string)mn! ) : null );
 			default:
 				throw new FormatException( $"unknown command type '{type}'" );
 		}

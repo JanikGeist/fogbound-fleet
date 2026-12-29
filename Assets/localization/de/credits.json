@@ -1,6 +1,9 @@
 {
 	"credits.title": "Mitwirkende",
 	"credits.none_yet": "Noch keine.",
+	"credits.privacy.title": "Datenschutz",
+	"credits.privacy.playing": "Während du spielst, veröffentlicht das Spiel deine Steam-ID, deinen Steam-Namen, wann du zuletzt gespielt hast und ob du im Menü, gegen die KI oder online bist. Das gilt auch, wenn du auf Steam als offline angezeigt wirst. Jeder kann das in der s&box-Datenbank nachsehen. Der Eintrag bleibt dort, bis du an einem anderen Tag wieder spielst.",
+	"credits.privacy.tools": "Der Entwickler sieht so, wer gerade spielt, und kann Anker, Freischaltungen und Statistiken eines Spielers ändern. Auch diese Änderungen sind öffentlich. In einem Online-Match kann der Entwickler Testwerkzeuge benutzen und deine Flotte sehen. Das Spiel zeigt dann einen Hinweis, und das Match zählt nicht.",
 	"credits.section.code": "Code",
 	"credits.code.rights": "Fogbound Fleet. Alle Rechte vorbehalten.",
 	"credits.section.engine": "Engine",
@@ -12,7 +15,7 @@
 	"credits.section.audio": "Audio",
 	"credits.audio.voices": "Funkmeldungen: künstlich erzeugte Stimmen erfundener Sprecher (Qwen-Team, Apache-Lizenz 2.0)",
 	"credits.audio.music": "Musik: \"Lost Frontier\", \"Heart of Nowhere\", \"The Descent\", \"Consort for Brass\", \"Greta Sting\" (incompetech.com). Lizenziert unter Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0. Lautstärke angepasst.",
-	"credits.audio.sonniss": "Soundeffekte und Ambiente: unsere Mischungen aus Aufnahmen von 3maze, Airborne Sound, Alexander Kopeikin, BlueZone, Soundrangers, The Sound Pack Tree und West Wolf (Sonniss-GDC-Bundle-Lizenz)",
+	"credits.audio.sonniss": "Soundeffekte und Ambiente: unsere Mischungen aus Aufnahmen von 3maze, Airborne Sound, Alexander Kopeikin, BlueZone, CFry, Double Trouble Audio, Pole Position, Soundrangers, The Sound Pack Tree und West Wolf (Sonniss-GDC-Bundle-Lizenz)",
 	"credits.audio.campfire": "Schiffsbrände: „Campfire sound ambience“ (Wikimedia Commons). Lizenziert unter Creative Commons: By Attribution 3.0, creativecommons.org/licenses/by/3.0. Tonhöhe geändert, gefiltert, gemischt und als Schleife geschnitten.",
 	"credits.audio.fireworks": "Siegesfeuerwerk: gemeinfreie Aufnahmen von stephan und ezwa",
 	"credits.section.fonts": "Schriften"

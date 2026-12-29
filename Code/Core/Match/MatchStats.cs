@@ -92,6 +92,14 @@ public sealed class MatchStats
 
 					break;
 
+				case AdminActed { Command: { Action: AdminAction.Repair or AdminAction.Shell } c }:
+					afloat[c.Seat] = c.ShipsAfloat;
+					break;
+
+				case AdminActed { Command: { Action: AdminAction.ResetSide } c }:
+					afloat[c.Seat] = record.Settings.Rules.ShipCount;
+					break;
+
 				case OrderGiven o:
 					torpedo = o.Order.Kind == OrderKind.Torpedo;
 					break;

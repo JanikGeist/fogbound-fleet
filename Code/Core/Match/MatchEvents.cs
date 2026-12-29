@@ -12,6 +12,9 @@ public abstract record MatchEvent;
 /// <summary>The phase changed.</summary>
 public sealed record PhaseChanged( MatchPhase From, MatchPhase To ) : MatchEvent;
 
+/// <summary>A test tool changed the match. Raised before the events it causes.</summary>
+public sealed record AdminActed( AdminCommand Command ) : MatchEvent;
+
 /// <summary>Why a turn started.</summary>
 public enum TurnCause
 {
@@ -26,6 +29,9 @@ public enum TurnCause
 
 	/// <summary>The previous seat timed out.</summary>
 	Timeout = 3,
+
+	/// <summary>The other seat's turn, opened by the shots of a coastal battery (<see cref="Match.CounterTargets"/>). The turn proper follows as <see cref="ExtraShot"/>.</summary>
+	CounterShot = 4,
 }
 
 /// <summary>A seat must fire <paramref name="ShotCount"/> shots.</summary>
@@ -42,7 +48,8 @@ public sealed record ShotFired( int Attacker, Coord Target, int Index, int Volle
 /// <param name="Strength">Intact cells of the ship giving it.</param>
 /// <param name="Quarter">The area the ship is in: a quarter at first, smaller with every repeat (<see cref="Quarters"/>), or null when the order keeps it secret.</param>
 /// <param name="Cells">All water cells of the pattern, already-shot ones included.</param>
-public sealed record OrderGiven( int Attacker, FleetOrder Order, int Strength, int? Quarter, Coord[] Cells ) : MatchEvent;
+/// <param name="Jammer">The attacker's jamming station that silenced the order, now known to the defender; else null.</param>
+public sealed record OrderGiven( int Attacker, FleetOrder Order, int Strength, int? Quarter, Coord[] Cells, Coord? Jammer = null ) : MatchEvent;
 
 /// <summary>Emplacements acted against the order just given. Not raised when none did.</summary>
 /// <param name="Defender">Their owner.</param>
@@ -59,6 +66,12 @@ public sealed record AreaGivenAway( int Attacker, OrderKind Kind, int Area ) : M
 /// <param name="Area">The scanned water and its count.</param>
 /// <param name="Sites">Land cells in the area with an emplacement.</param>
 public sealed record ScanResolved( int Attacker, int Defender, SpottedArea Area, Coord[] Sites ) : MatchEvent;
+
+/// <summary>A sonar reported. That was the attacker's turn.</summary>
+/// <param name="Attacker">The seat that pinged.</param>
+/// <param name="Defender">The seat it listened to.</param>
+/// <param name="Echoes">One answer per ping.</param>
+public sealed record SonarResolved( int Attacker, int Defender, SonarEcho[] Echoes ) : MatchEvent;
 
 /// <summary>A shot was answered.</summary>
 public sealed record ShotResolved( int Attacker, int Defender, Coord Target, ShotResult Result, int DefenderShipsAfloat ) : MatchEvent;

@@ -27,14 +27,14 @@ public class EmplacementsOnlineTests
 	private static void Play( Link link, ulong seed, Func<bool>? stop = null )
 	{
 		link.PlaceBoth( seed * 7 );
-		link.RunToEnd( AiDifficulty.Hard, AiDifficulty.Hard, stop ?? (() => link.Host.Result is not null), begin: false, place: false );
+		link.RunToEnd( AiDifficulty.Hard, AiDifficulty.Hard, stop ?? (() => link.Host.Result is not null || link.Guest.Result is not null), begin: false, place: false );
 	}
 
 	/// <summary>Changes the guest's (seat 1) messages until the host has caught it; <paramref name="tamper"/> returns null to leave one alone.</summary>
 	private static void Lie( Func<OnlineMessage, OnlineMessage?> tamper, OnlineEndReason reason, string detail, string map = "archipelago" )
 	{
 		var seen = new List<string>();
-		for ( ulong seed = 1; seed <= 60; seed++ )
+		for ( ulong seed = 1; seed <= 300; seed++ )
 		{
 			var lied = false;
 			var link = Start( seed, map );
@@ -54,7 +54,12 @@ public class EmplacementsOnlineTests
 				continue;
 			}
 
-			var r = link.Host.Result!;
+			if ( link.Host.Result is not { } r )
+			{
+				Assert.AreEqual( 0, link.Guest.Result!.Culprit, "the liar's own copy of the match went another way and it quit" );
+				continue;
+			}
+
 			Assert.AreEqual( 0, r.Winner, r.Detail );
 			Assert.AreEqual( 1, r.Culprit, r.Detail );
 			seen.Add( $"{r.Reason}: {r.Detail}" );
@@ -99,8 +104,8 @@ public class EmplacementsOnlineTests
 	{
 		var kinds = new HashSet<EmplacementKind>();
 		var outcomes = new HashSet<ShotOutcome>();
-		int areas = 0, seenByScan = 0;
-		for ( ulong seed = 1; seed <= 25; seed++ )
+		int areas = 0, seenByScan = 0, jammed = 0;
+		for ( ulong seed = 1; seed <= 200; seed++ )
 		{
 			var link = Start( seed, map );
 			Play( link, seed, () => link.Done );
@@ -118,13 +123,15 @@ public class EmplacementsOnlineTests
 				{
 					case DefendCommand d: kinds.UnionWith( d.Acting.Select( e => e.Kind ) ); break;
 					case GiveAwayCommand: areas++; break;
+					case GiveOrderCommand { Jammer: not null }: jammed++; break;
 					case ResolveScanCommand { Sites.Length: > 0 }: seenByScan++; break;
 					case ResolveCommand r: outcomes.Add( r.Result.Outcome ); break;
 				}
 			}
 		}
 
-		CollectionAssert.AreEquivalent( new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet, EmplacementKind.ListeningPost }, kinds.ToList() );
+		CollectionAssert.AreEquivalent( new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet, EmplacementKind.ListeningPost, EmplacementKind.CoastalBattery }, kinds.ToList() );
+		Assert.IsTrue( jammed > 0 );
 		CollectionAssert.IsSubsetOf( new[] { ShotOutcome.Mine, ShotOutcome.Destroyed }, outcomes.ToList() );
 		Assert.IsTrue( areas > 0 && (seenByScan > 0 || map is "atoll" or "three_brothers"), $"areas {areas}, seen by scan {seenByScan}" ); // the AI scans open water, not the ring or the three islands
 	}
@@ -132,15 +139,21 @@ public class EmplacementsOnlineTests
 	[TestMethod]
 	public void PlayingWithOtherEmplacementsThanCommittedIsCaught()
 	{
-		// The dummy and a real one change places; the set stays legal, so only what they did gives it away.
+		// One on land claims to be another kind; the set stays legal, so only what they did gives it away.
 		var details = new List<string>();
-		for ( ulong seed = 1; seed <= 40; seed++ )
+		for ( ulong seed = 1; seed <= 80; seed++ )
 		{
 			var r = Pretend( seed, ( real, _ ) =>
 			{
-				var one = real.First( e => e.Kind is not (EmplacementKind.Mine or EmplacementKind.Dummy) ).Kind;
-				return real.Select( e => e with { Kind = e.Kind == one ? EmplacementKind.Dummy : e.Kind == EmplacementKind.Dummy ? one : e.Kind } ).ToList();
-			} );
+				var one = real.FirstOrDefault( e => !Emplacements.IsAfloat( e.Kind ), real[0] ).Kind;
+				if ( Emplacements.IsAfloat( one ) )
+				{
+					return real; // mine and hulk: nothing on land to swap
+				}
+
+				var other = Emplacements.Choices.First( k => !Emplacements.IsAfloat( k ) && real.All( e => e.Kind != k ) );
+				return real.Select( e => e with { Kind = e.Kind == one ? other : e.Kind } ).ToList();
+			}, "drift_ice" );
 			if ( r.Reason == OnlineEndReason.Cheating )
 			{
 				Assert.AreEqual( 0, r.Winner );
@@ -148,20 +161,25 @@ public class EmplacementsOnlineTests
 			}
 		}
 
-		foreach ( var expected in new[] { "wrong emplacements", "with Destroyed" } )
-		{
-			Assert.IsTrue( details.Any( d => d.Contains( expected ) ), expected + " not in " + string.Join( "; ", details ) );
-		}
+		Assert.IsTrue( details.Any( d => d.Contains( "wrong emplacements" ) ), string.Join( "; ", details ) );
+
+		// One that is hit before it ever acts is given away by the kind it was said to be.
+		Lie( m => m is Answer { Emplacement: { } kind } a ? a with { Emplacement = kind == EmplacementKind.AntiAir ? EmplacementKind.TorpedoNet : EmplacementKind.AntiAir } : null,
+			OnlineEndReason.Cheating, "with Destroyed" );
 	}
 
 	[TestMethod]
-	public void HidingTheDummyOrMovingTheMineIsCaught()
+	public void MovingAnEmplacementIsCaught()
 	{
 		var details = new List<string>();
-		for ( ulong seed = 1; seed <= 40; seed++ )
+		for ( ulong seed = 1; seed <= 200; seed++ )
 		{
-			var r = Pretend( seed, ( real, fleet ) => real.Where( e => e.Kind != EmplacementKind.Dummy ).Select( e => e.Kind == EmplacementKind.Mine
-				? e with { Cell = MapPresets.Archipelago.AllCells.First( c => MapPresets.Archipelago.IsWater( c ) && c != e.Cell && fleet.ShipIndexAt( c ) < 0 ) } : e ).ToList() );
+			// Mine and hulk to other water, one on land to another free island.
+			var map = MapPresets.DriftIce;
+			var islands = Emplacements.Islands( map );
+			var r = Pretend( seed, ( real, fleet ) => real.Select( e => Emplacements.IsAfloat( e.Kind )
+				? e with { Cell = map.AllCells.First( c => map.IsWater( c ) && real.All( x => x.Cell != c ) && fleet.ShipIndexAt( c ) < 0 ) }
+				: seed % 2 == 0 ? e with { Cell = map.LandCells.First( c => real.All( x => !Emplacements.SameIsland( map, islands, c, x.Cell ) ) ) } : e ).ToList(), "drift_ice" );
 			if ( r.Reason == OnlineEndReason.Cheating )
 			{
 				details.Add( r.Detail );
@@ -217,13 +235,24 @@ public class EmplacementsOnlineTests
 	}
 
 	[TestMethod]
+	public void LiesAboutAJammingStationAreCaught()
+	{
+		// Leaving it out names an area the replay doesn't expect; making one up claims a station that isn't in the revealed set.
+		Lie( m => m is OrderMessage { Jammer: not null, Order.Kind: OrderKind.Broadside } o ? o with { Jammer = null, Quarter = 0 } : null, OnlineEndReason.Cheating, "left out" );
+		var land = MapPresets.Archipelago.LandCells[0];
+		Lie( m => m is OrderMessage { Jammer: null, Quarter: < 4 } o ? o with { Jammer = land, Quarter = null } : null, OnlineEndReason.Cheating, "made up" );
+		Lie( m => m is OrderMessage { Jammer: null, Quarter: < 4 } o ? o with { Quarter = null } : null, OnlineEndReason.ProtocolViolation, "illegal order" );
+		Lie( m => m is OrderMessage { Jammer: null, Quarter: < 4 } o ? o with { Jammer = land } : null, OnlineEndReason.ProtocolViolation, "illegal order" );
+	}
+
+	[TestMethod]
 	public void AnswersThatContradictThePublicStateAreCaught()
 	{
 		var water = MapPresets.Archipelago.AllCells.First( MapPresets.Archipelago.IsWater );
 		Lie( m => m is DefenceAnswer ? new DefenceAnswer( new[] { new Emplacement( EmplacementKind.ListeningPost, water ) } ) : null, OnlineEndReason.Cheating, "defence contradicts" );
 		Lie( m => m is ScanAnswer s ? s with { Sites = new[] { water } } : null, OnlineEndReason.Cheating, "scan answer contradicts" );
 		Lie( m => m is Answer { Outcome: ShotOutcome.Miss } a ? a with { Outcome = ShotOutcome.Destroyed } : null, OnlineEndReason.ProtocolViolation, "tells its kind" );
-		Lie( m => m is Answer { Outcome: ShotOutcome.Miss } a ? a with { Emplacement = EmplacementKind.Dummy } : null, OnlineEndReason.ProtocolViolation, "tells its kind" );
+		Lie( m => m is Answer { Outcome: ShotOutcome.Miss } a ? a with { Emplacement = EmplacementKind.ListeningPost } : null, OnlineEndReason.ProtocolViolation, "tells its kind" );
 		Lie( m => m is Answer { Outcome: ShotOutcome.Miss } a ? a with { Outcome = ShotOutcome.Mine, SunkClass = "carrier" } : null, OnlineEndReason.ProtocolViolation, "only a sunk" );
 	}
 
@@ -283,8 +312,8 @@ public class EmplacementsOnlineTests
 		var land = link.Grid.LandCells.GroupBy( c => islands[link.Grid.IndexOf( c )] ).Select( g => g.First() ).OrderByDescending( link.Grid.IndexOf ).ToList();
 		Assert.IsFalse( link.Host.SubmitFleet( fleet ), "nothing built" );
 		Assert.IsFalse( link.Host.SubmitFleet( fleet, new[] { new Emplacement( EmplacementKind.Mine, fleet[0].Origin ), new Emplacement( EmplacementKind.AntiAir, land[0] ) } ), "mine under a ship" );
-		Assert.IsTrue( link.Host.SubmitFleet( fleet, new[] { new Emplacement( EmplacementKind.AntiAir, land[0] ), new Emplacement( EmplacementKind.TorpedoNet, land[1] ), new Emplacement( EmplacementKind.Dummy, land[2] ) } ) );
-		CollectionAssert.AreEqual( new[] { land[2], land[1], land[0] }, link.Host.LocalEmplacements.Select( e => e.Cell ).ToList(), "the order must not tell which one is the dummy" );
+		Assert.IsTrue( link.Host.SubmitFleet( fleet, new[] { new Emplacement( EmplacementKind.AntiAir, land[0] ), new Emplacement( EmplacementKind.TorpedoNet, land[1] ) } ) );
+		CollectionAssert.AreEqual( new[] { land[1], land[0] }, link.Host.LocalEmplacements.Select( e => e.Cell ).ToList(), "the order must not hint at which is which" );
 
 		var sea = Start( 1, "open_sea" );
 		Assert.IsTrue( RandomPlacer.TryPlace( sea.Grid, sea.Rules, new DeterministicRng( 5 ), out fleet ) );
@@ -302,7 +331,7 @@ public class EmplacementsOnlineTests
 		Assert.IsFalse( EmplacementCommitment.Verify( id, 1, c, set, TestSalt ) );
 		Assert.IsFalse( EmplacementCommitment.Verify( Encoding.UTF8.GetBytes( "n" ), 0, c, set, TestSalt ) );
 		Assert.IsFalse( EmplacementCommitment.Verify( id, 0, c, set[..1], TestSalt ) );
-		Assert.IsFalse( EmplacementCommitment.Verify( id, 0, c, new[] { set[0] with { Kind = EmplacementKind.Dummy }, set[1] }, TestSalt ) );
+		Assert.IsFalse( EmplacementCommitment.Verify( id, 0, c, new[] { set[0] with { Kind = EmplacementKind.ListeningPost }, set[1] }, TestSalt ) );
 		Assert.IsFalse( EmplacementCommitment.Verify( id, 0, c, new[] { set[0], set[1] with { Cell = new Coord( 4, 3 ) } }, TestSalt ) );
 		Assert.IsFalse( EmplacementCommitment.Verify( id, 0, c, set, default ) );
 		Assert.ThrowsExactly<ArgumentException>( () => EmplacementCommitment.Compute( id, 0, set, default ) );

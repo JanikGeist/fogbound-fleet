@@ -314,6 +314,12 @@ internal sealed class WaveRider : Component
 	/// <summary>Degrees of roll and pitch wobble (0 = none).</summary>
 	public float Wobble { get; set; }
 
+	/// <summary>The heading it swings around, in degrees.</summary>
+	public float Yaw { get; set; }
+
+	/// <summary>Degrees it swings to either side of <see cref="Yaw"/> while it wobbles.</summary>
+	public float Drift { get; set; } = 40f;
+
 	private float _seed;
 
 	protected override void OnStart()
@@ -330,7 +336,7 @@ internal sealed class WaveRider : Component
 		if ( Wobble > 0f )
 		{
 			var t = (Time.Now * 1.7f) + _seed;
-			WorldRotation = Rotation.From( MathF.Sin( t ) * Wobble, MathF.Sin( t * 0.31f ) * 40f, MathF.Cos( t * 1.3f ) * Wobble );
+			WorldRotation = Rotation.From( MathF.Sin( t ) * Wobble, Yaw + (MathF.Sin( t * 0.31f ) * Drift), MathF.Cos( t * 1.3f ) * Wobble );
 		}
 	}
 }

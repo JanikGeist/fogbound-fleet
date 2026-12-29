@@ -1,5 +1,6 @@
 using Schiffe.Core.Ai;
 using Schiffe.Core.Fairness;
+using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
 using Schiffe.Core.Online;
@@ -46,8 +47,8 @@ public class OnlineSessionTests
 						Assert.AreEqual( OnlineSessionPhase.Finished, s.Phase );
 					}
 
-					CollectionAssert.AreEqual( link.Guest.LocalFleet!.Ships.ToList(), link.Host.OpponentFleet!.ToList(), "the verified reveal is the guest's fleet" );
-					CollectionAssert.AreEqual( link.Host.LocalFleet!.Ships.ToList(), link.Guest.OpponentFleet!.ToList() );
+					CollectionAssert.AreEquivalent( link.Guest.LocalFleet!.Ships.ToList(), link.Host.OpponentFleet!.ToList(), "the verified reveal is the guest's fleet" );
+					CollectionAssert.AreEquivalent( link.Host.LocalFleet!.Ships.ToList(), link.Guest.OpponentFleet!.ToList() );
 
 					Assert.AreEqual( link.Host.Match!.ToRecord().ToJson(), link.Guest.Match!.ToRecord().ToJson(), "both peers ran the same match" );
 					var turns = link.Events[0].OfType<MatchEventRaised>().Select( e => e.Event ).OfType<TurnStarted>().ToList();
@@ -190,6 +191,219 @@ public class OnlineSessionTests
 		Assert.AreEqual( OnlineSessionPhase.Battle, link.Host.Phase );
 		Assert.AreEqual( OnlineSessionPhase.Battle, link.Guest.Phase );
 		Assert.IsNotNull( link.Guest.LocalFleet );
+	}
+
+	private static RuleSet Choosing( RuleSet rules )
+	{
+		rules.OfferChoice();
+		return rules;
+	}
+
+	/// <summary>The placement timer uses the ships chosen so far, and the standard fleet if they are not legal or nothing can be chosen.</summary>
+	[TestMethod]
+	public void PlacementTimerPlacesTheChosenShips()
+	{
+		foreach ( var fleet in Choosing( RuleSetPresets.FleetOrders() ).LegalFleets() )
+		{
+			var link = new Link( Choosing( RuleSetPresets.FleetOrders() ), "archipelago" );
+			link.Host.ChosenShips = () => fleet;
+			link.Guest.ChosenShips = () => new List<ShipClassDef> { RuleSetPresets.Frigate, RuleSetPresets.Frigate };
+			link.Begin();
+			link.Advance( 91 );
+			Assert.IsTrue( link.Events[0].OfType<FleetAutoPlaced>().Any() );
+			CollectionAssert.AreEqual( fleet.Select( s => s.Id ).ToList(), link.Host.LocalFleet!.Ships.Select( s => s.ClassId ).ToList() );
+			CollectionAssert.AreEqual( link.Rules.ExpandFleet().Select( s => s.Id ).ToList(), link.Guest.LocalFleet!.Ships.Select( s => s.ClassId ).ToList() );
+			link.RunToEnd( begin: false, place: false );
+			Assert.IsTrue( link.Host.Result!.Verified && link.Guest.Result!.Verified, link.Host.Result.Detail );
+		}
+
+		var fixedFleet = new Link( RuleSetPresets.FleetOrders(), "open_sea" );
+		fixedFleet.Host.ChosenShips = () => Choosing( RuleSetPresets.FleetOrders() ).LegalFleets()[^1];
+		fixedFleet.Begin();
+		fixedFleet.Advance( 91 );
+		CollectionAssert.AreEqual( fixedFleet.Rules.ExpandFleet().Select( s => s.Id ).ToList(), fixedFleet.Host.LocalFleet!.Ships.Select( s => s.ClassId ).ToList() );
+	}
+
+	[TestMethod]
+	public void OtherShipsCanBeChosenAfterTakingReadyBack()
+	{
+		var link = new Link( Choosing( RuleSetPresets.FleetOrders() ), "open_sea" );
+		link.Begin();
+		foreach ( var fleet in link.Rules.LegalFleets() )
+		{
+			link.Place( 0, 4, fleet );
+			Assert.IsTrue( link.Host.WithdrawFleet() );
+			link.Pump();
+		}
+
+		var last = link.Rules.LegalFleets()[^1];
+		link.Place( 0, 4, last );
+		link.Place( 1, 5 );
+		link.RunToEnd( begin: false, place: false );
+		Assert.IsTrue( link.Host.Result!.Verified && link.Guest.Result!.Verified, link.Host.Result.Detail );
+		CollectionAssert.AreEquivalent( last.Select( s => s.Id ).ToList(), link.Guest.OpponentFleet!.Select( s => s.ClassId ).ToList() );
+	}
+
+	/// <summary>Every legal fleet of every rule set, against another one: no order outside Fleet Orders, and both sides verify.</summary>
+	[TestMethod]
+	[DataRow( "classic" )]
+	[DataRow( "salvo" )]
+	[DataRow( "full_fleet" )]
+	[DataRow( "fleet_orders" )]
+	public void EveryLegalFleetPlaysAndVerifiesInEveryRuleSet( string id )
+	{
+		var fleets = Choosing( RuleSetPresets.All().Single( r => r.Id == id ) ).LegalFleets();
+		Assert.IsTrue( fleets.Count > 1 );
+		for ( var i = 0; i < fleets.Count; i++ )
+		{
+			var rules = Choosing( RuleSetPresets.All().Single( r => r.Id == id ) );
+			var link = new Link( rules, "open_sea", $"choice-{i}", (ulong)i, (ulong)i + 30 );
+			link.Begin();
+			link.Place( 0, 3 + (ulong)i, fleets[i] );
+			link.Place( 1, 4 + (ulong)i, fleets[(i + 1) % fleets.Count] );
+			link.RunToEnd( AiDifficulty.Hard, AiDifficulty.Hard, begin: false, place: false );
+			Assert.IsTrue( link.Host.Result!.Verified && link.Guest.Result!.Verified, link.Host.Result.Detail );
+			CollectionAssert.AreEquivalent( link.Host.LocalFleet!.Ships.ToList(), link.Guest.OpponentFleet!.ToList() );
+			CollectionAssert.AreEquivalent( link.Guest.LocalFleet!.Ships.ToList(), link.Host.OpponentFleet!.ToList() );
+			Assert.IsTrue( rules.FleetOrders || !link.Sent.Any( s => s.Message is OrderMessage or SonarAnswer ) );
+		}
+	}
+
+	/// <summary>
+	/// The same match with other classes in the same places: until a ship acts or sinks, everything the opponent gets is the same but for the salted
+	/// hashes. The number of a sunk ship tells nothing either: every class gets every number.
+	/// </summary>
+	[TestMethod]
+	public void NothingTellsTheChoiceBeforeAShipActsOrSinks()
+	{
+		string? expected = null;
+		foreach ( var fleet in Choosing( RuleSetPresets.FleetOrders() ).LegalFleets() )
+		{
+			var link = new Link( Choosing( RuleSetPresets.FleetOrders() ), "open_sea" );
+			link.Begin();
+			link.Place( 0, 4, fleet );
+			link.Place( 1, 5 );
+			foreach ( var c in link.Grid.WaterCells )
+			{
+				var seat = link.Host.Match!.CurrentSeat;
+				if ( seat == 0 )
+				{
+					link.Host.TryFire( new[] { link.Grid.WaterCells.First( t => link.Host.Match.TargetBoardOf( 0 ).CanTarget( t ) && link.Guest.LocalFleet!.ShipIndexAt( t ) < 0 ) } );
+				}
+				else if ( link.Guest.Match!.TargetBoardOf( 1 ).CanTarget( c ) && (link.Host.LocalFleet!.ShipIndexAt( c ) is var i && (i < 0 || c != link.Host.LocalFleet[i].Cells[^1])) )
+				{
+					link.Guest.TryFire( new[] { c } );
+				}
+
+				link.Pump();
+			}
+
+			Assert.IsTrue( link.Sent.Any( s => s.Message is Answer { Outcome: ShotOutcome.Hit } ) && !link.Sent.Any( s => s.Message is Answer { Outcome: ShotOutcome.Sunk } ) );
+			var said = string.Join( ' ', link.Sent.Where( s => s.From == 0 ).Select( s => s.Message is FleetCommitmentMessage or CoinTossCommit or CoinTossReveal
+				? $"{s.Message.GetType().Name}:{MessageCodec.Encode( s.Message ).Length}" : Convert.ToHexString( MessageCodec.Encode( s.Message ) ) ) );
+			Assert.AreEqual( expected ??= said, said );
+		}
+
+		var numbers = new HashSet<(string Class, int Number)>();
+		for ( ulong seed = 1; seed <= 60; seed++ )
+		{
+			var link = new Link( Choosing( RuleSetPresets.Classic() ), "open_sea", "numbers", seed, seed );
+			link.Begin();
+			link.Place( 0, seed );
+			link.Place( 1, seed + 1, link.Rules.LegalFleets()[^1] );
+			link.RunToEnd( AiDifficulty.Hard, AiDifficulty.Hard, begin: false, place: false );
+			foreach ( var r in link.Sent.Select( s => s.Message ).OfType<Answer>().Where( a => a.Reveal is not null ).Select( a => a.Reveal! ) )
+			{
+				Assert.IsTrue( ShipPlacement.TryFromCanonicalBytes( r.PlacementBytes, out var ship ) );
+				numbers.Add( (ship.ClassId.Value, r.ShipIndex) );
+			}
+		}
+
+		foreach ( var ships in numbers.GroupBy( n => n.Class ) )
+		{
+			Assert.AreEqual( 5, ships.Count(), ships.Key );
+		}
+
+		Assert.AreEqual( 7, numbers.Select( n => n.Class ).Distinct().Count() );
+	}
+
+	[TestMethod]
+	public void AReadyFleetCanBeTakenBackAndPlacedAgain()
+	{
+		for ( var seat = 0; seat < 2; seat++ )
+		{
+			var link = new Link( RuleSetPresets.FleetOrders(), "archipelago" );
+			link.Begin();
+			Assert.IsFalse( link[seat].WithdrawFleet(), "nothing to take back" );
+			for ( ulong round = 0; round < 3; round++ )
+			{
+				link.Place( seat, 4 + round );
+				Assert.IsTrue( link[1 - seat].OpponentCommitted );
+				Assert.IsTrue( link[seat].WithdrawFleet() );
+				Assert.IsFalse( link[seat].WithdrawFleet(), "already asked" );
+				link.Pump();
+				Assert.IsNull( link[seat].LocalFleet );
+				Assert.IsFalse( link[1 - seat].OpponentCommitted );
+			}
+
+			Assert.AreEqual( 3, link.Events[seat].OfType<FleetWithdrawn>().Count() );
+			link.PlaceBoth();
+			Assert.IsFalse( link[seat].WithdrawFleet(), "the match is on" );
+			link.RunToEnd( begin: false, place: false );
+			Assert.IsTrue( link.Host.Result!.Verified && link.Guest.Result!.Verified, link.Host.Result.Detail );
+		}
+	}
+
+	[TestMethod]
+	public void TakingReadyBackWhileTheOpponentGetsReadyStartsTheMatch()
+	{
+		for ( var seat = 0; seat < 2; seat++ )
+		{
+			var link = new Link( RuleSetPresets.Classic(), "open_sea" );
+			link.Begin();
+			var fleet = link.Place( seat, 4 );
+			Assert.IsTrue( link[seat].WithdrawFleet() );
+			link.Place( 1 - seat, 5 ); // committed before the withdrawal is delivered
+			Assert.AreEqual( OnlineSessionPhase.Battle, link.Host.Phase, link.Host.Result?.Detail );
+			Assert.AreEqual( OnlineSessionPhase.Battle, link.Guest.Phase, link.Guest.Result?.Detail );
+			Assert.AreSame( fleet, link[seat].LocalFleet );
+			Assert.IsFalse( link.Events[seat].OfType<FleetWithdrawn>().Any() );
+		}
+	}
+
+	[TestMethod]
+	public void AFleetTakenBackAsTheTimeRunsOutIsKept()
+	{
+		var link = new Link( RuleSetPresets.Classic(), "open_sea" );
+		link.Begin();
+		var fleet = link.Place( 0, 4 );
+		link.Advance( 89 );
+		Assert.IsTrue( link.Host.WithdrawFleet() );
+		link.Clock.Advance( 2 );
+		link.Pump();
+		Assert.AreSame( fleet, link.Host.LocalFleet );
+		Assert.IsFalse( link.Host.WithdrawFleet(), "no time left" );
+		link.Advance( 2 );
+		Assert.AreEqual( OnlineSessionPhase.Battle, link.Host.Phase, link.Host.Result?.Detail );
+		Assert.IsFalse( link.Events[0].OfType<FleetAutoPlaced>().Any() );
+	}
+
+	[TestMethod]
+	public void WithdrawalsOutOfOrderAreViolations()
+	{
+		foreach ( var m in new OnlineMessage[] { new FleetWithdraw(), new FleetWithdrawAccepted() } )
+		{
+			var link = new Link( RuleSetPresets.Classic(), "open_sea" );
+			link.Begin();
+			link.Host.Receive( m );
+			Assert.AreEqual( OnlineEndReason.ProtocolViolation, link.Host.Result!.Reason );
+
+			link = new Link( RuleSetPresets.Classic(), "open_sea" );
+			link.Begin();
+			link.PlaceBoth();
+			link.Guest.Receive( m );
+			Assert.AreEqual( OnlineEndReason.ProtocolViolation, link.Guest.Result!.Reason, "in battle" );
+		}
 	}
 
 	[TestMethod]
@@ -463,10 +677,12 @@ public class OnlineSessionTests
 	}
 
 	[TestMethod]
-	public void ProtocolVersionMismatchEndsBothSessionsWithoutAWinner()
+	[DataRow( 7 )] // without chosen fleets
+	[DataRow( OnlineProtocol.Version + 1 )]
+	public void ProtocolVersionMismatchEndsBothSessionsWithoutAWinner( int version )
 	{
 		var link = new Link( RuleSetPresets.Classic(), "open_sea" );
-		link.Filter = ( from, m ) => m is Hello ? new Hello( OnlineProtocol.Version + 1 ) : m;
+		link.Filter = ( from, m ) => m is Hello ? new Hello( version ) : m;
 		link.Begin();
 		foreach ( var s in new[] { link.Host, link.Guest } )
 		{

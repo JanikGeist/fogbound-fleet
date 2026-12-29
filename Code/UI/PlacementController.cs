@@ -8,7 +8,7 @@ namespace Schiffe.UI;
 /// <summary>
 /// Input of the placement phase (GDD §6.1): drags a ship from the tray (or lifts a placed one) onto the own zone with
 /// the mouse ray, rotates with R / right click, snaps to cells, and mirrors it all on the keyboard (Tab cycles ships,
-/// arrows move, R rotates, Enter puts down / confirms, Esc cancels). The held ship is a <see cref="PlacementCursor"/>;
+/// arrows move, R rotates, X lists other ships for the place, Enter puts down / confirms, Esc cancels). The held ship is a <see cref="PlacementCursor"/>;
 /// this component feeds it the pointer cell and shows the lifted preview on the battlefield. The panels only read it.
 /// </summary>
 public sealed partial class PlacementController : Component
@@ -56,6 +56,7 @@ public sealed partial class PlacementController : Component
 		}
 
 		UiSounds.Pickup();
+		ChoosingFor = null;
 		HeldEmplacement = null;
 		_lastFailed = null;
 		_dragging = false;
@@ -80,15 +81,97 @@ public sealed partial class PlacementController : Component
 	public void Randomize()
 	{
 		HeldEmplacement = null;
+		ChoosingFor = null;
 		Cursor?.Cancel();
 		Director?.RandomizeFleet();
 		Version++;
+	}
+
+	/// <summary>The slot whose list of ships is open, or null.</summary>
+	public int? ChoosingFor { get; private set; }
+
+	/// <summary>Opens the list of ships for a slot, or closes it if it is open for that slot already.</summary>
+	public void ToggleChoice( int slot )
+	{
+		if ( Director?.PlacementOpen != true || Director.Placement.ChoicesFor( slot ).Count == 0 )
+		{
+			UiSounds.Deny();
+			return;
+		}
+
+		ChoosingFor = ChoosingFor == slot ? null : slot;
+		if ( ChoosingFor is not null && Cursor.HeldSlot != slot )
+		{
+			// The ship the list is for is the marked one, not the one clicked before.
+			Cursor.Cancel();
+			Cursor.Focus( slot );
+		}
+
+		UiSounds.Click();
+		Version++;
+	}
+
+	/// <summary>Puts a ship of the open list into its slot and closes the list. The ship lies where the old one did.</summary>
+	public void Choose( ShipClassDef ship )
+	{
+		if ( ChoosingFor is not { } slot || Director?.PlacementOpen != true )
+		{
+			return;
+		}
+
+		if ( ship != Director.Placement.Classes[slot] && !Director.Placement.Choose( slot, ship ) )
+		{
+			UiSounds.Deny();
+			return;
+		}
+
+		UiSounds.Rotate();
+		CloseChoice();
+	}
+
+	private bool CloseChoice()
+	{
+		if ( ChoosingFor is null )
+		{
+			return false;
+		}
+
+		ChoosingFor = null;
+		Version++;
+		return true;
+	}
+
+	// X opens the list for the ship in hand, under the mouse or marked by the keyboard, else for the first one with a choice. The number keys pick from it.
+	private void HandleChoiceKeys()
+	{
+		var placement = Director.Placement;
+		if ( Input.Keyboard.Pressed( "x" ) && placement.Rules.ChooseShips )
+		{
+			if ( !CloseChoice() )
+			{
+				ToggleChoice( Cursor.HeldSlot ?? SlotToTurn() ?? Enumerable.Range( 0, placement.Count ).FirstOrDefault( s => placement.ChoicesFor( s ).Count > 0 ) );
+			}
+		}
+
+		if ( ChoosingFor is { } slot )
+		{
+			var ships = placement.ChoicesFor( slot );
+			for ( var i = 0; i < Math.Min( 9, ships.Count ); i++ )
+			{
+				if ( Input.Keyboard.Pressed( $"{i + 1}" ) )
+				{
+					Choose( ships[i] );
+					return;
+				}
+			}
+		}
 	}
 
 	/// <summary>Takes every ship back to the tray.</summary>
 	public void Clear()
 	{
 		HeldEmplacement = null;
+		ChoosingFor = null;
 		Cursor?.Cancel();
 		Director?.ClearFleet();
 		Version++;
@@ -98,6 +181,7 @@ public sealed partial class PlacementController : Component
 	public bool Ready()
 	{
 		HeldEmplacement = null;
+		ChoosingFor = null;
 		Cursor?.Cancel();
 		var ok = Director is { PlacementOpen: true } && Director.Ready();
 		if ( ok )
@@ -111,6 +195,21 @@ public sealed partial class PlacementController : Component
 
 		Version++;
 		return ok;
+	}
+
+	/// <summary>Online: takes Ready back, so the fleet can be moved again.</summary>
+	public void Unready()
+	{
+		if ( Director?.Unready() == true )
+		{
+			UiSounds.Click();
+		}
+		else
+		{
+			UiSounds.Deny();
+		}
+
+		Version++;
 	}
 
 	/// <summary>The reason the held ship can't go where it is, or null if fine / nothing held.</summary>
@@ -156,6 +255,7 @@ public sealed partial class PlacementController : Component
 				_dragging = false;
 				_trayDrag = null;
 				HeldEmplacement = null;
+				ChoosingFor = null;
 				director?.Battlefield?.ShowPlacementPreview( null, false );
 				director?.Battlefield?.ShowEmplacementPreview( null, null, false );
 			}
@@ -168,6 +268,7 @@ public sealed partial class PlacementController : Component
 			_bound = placement;
 			Cursor = new PlacementCursor( placement );
 			HeldEmplacement = null;
+			ChoosingFor = null;
 			_dragging = false;
 			_trayDrag = null;
 			Version++;
@@ -294,6 +395,7 @@ public sealed partial class PlacementController : Component
 	public void CancelHold()
 	{
 		HeldEmplacement = null;
+		ChoosingFor = null;
 		Cursor?.Cancel();
 		Version++;
 	}
@@ -301,6 +403,11 @@ public sealed partial class PlacementController : Component
 	/// <summary>Esc: lets go of what is held or focused. False when there is nothing, so the key can open the pause menu instead.</summary>
 	public bool CancelByKey()
 	{
+		if ( CloseChoice() )
+		{
+			return true;
+		}
+
 		if ( HeldEmplacement is null && Cursor is not { IsHolding: true } and not { FocusedSlot: not null } )
 		{
 			return false;
@@ -372,6 +479,8 @@ public sealed partial class PlacementController : Component
 			Rotate();
 		}
 
+		HandleChoiceKeys();
+
 		if ( Input.Keyboard.Pressed( "enter" ) )
 		{
 			KeyConfirm();
@@ -381,6 +490,11 @@ public sealed partial class PlacementController : Component
 	private void HandleMouse()
 	{
 		var overUi = UiInputState.PointerOverUi;
+		if ( PointerInput.PrimaryPressed && !overUi )
+		{
+			CloseChoice();
+		}
+
 		if ( _rightClicked && !overUi )
 		{
 			Rotate();

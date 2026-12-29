@@ -1,5 +1,6 @@
 @using Sandbox;
 @using Sandbox.UI;
+@using Schiffe.Core.Fleets;
 @using Schiffe.Core.Orders;
 @using Schiffe.Game;
 @using Schiffe.Presentation;
@@ -28,17 +29,33 @@
 				var slot = i;
 				var cls = Placement.Classes[slot];
 				var held = Cursor?.HeldSlot == slot;
-				var focused = Cursor?.FocusedSlot == slot;
+				var focused = (Controller?.ChoosingFor ?? Cursor?.FocusedSlot) == slot;
 				var placed = Placement[slot] is not null;
-				<div class="ship @(held ? "held" : "") @(focused ? "focused" : "") @(placed ? "placed" : "") @(Cursor?.Selected == slot ? "selected" : "")"
+				<div class="ship @(held ? "held" : "") @(focused ? "focused" : "") @(placed ? "placed" : "") @((Controller?.ChoosingFor ?? Cursor?.Selected) == slot ? "selected" : "")"
 					tooltip=@StateText( held, placed ) onmousedown=@( () => Controller.BeginFromTray( slot, Side.Box.Rect ) )>
-					<div class="name">@Loc.Ship( cls.Id )</div>
+					@if ( Choosing && HasOrders )
+					{
+						<div class="text">
+							<label class="name">@Loc.Ship( cls.Id )</label>
+							<label class="does">@BattlePanel.OrderName( FleetOrders.OrderOf( cls.Id ).Value )</label>
+						</div>
+					}
+					else
+					{
+						<div class="name">@Loc.Ship( cls.Id )</div>
+					}
 					<div class="pips">
 						@for ( var n = 0; n < cls.Length; n++ )
 						{
 							<div class="pip"></div>
 						}
 					</div>
+					@if ( Choosing )
+					{
+						var choice = Placement.ChoicesFor( slot ).Count > 0;
+						<div class="choose @(choice ? "" : "none") @(Controller.ChoosingFor == slot ? "open" : "")" tooltip=@(choice ? Loc.T( "battle.place.choose" ) : null)
+							onmousedown=@( ( PanelEvent e ) => ToggleChoice( e, slot ) )><i>chevron_right</i></div>
+					}
 				</div>
 			}
 		</div>
@@ -53,22 +70,25 @@
 						<i class="hut @(i < Built.Chosen ? "built" : "")">cottage</i>
 					}
 				</div>
-				@foreach ( var kind in Emplacements.All )
+				<div class="list">
+				<div class="rows" @ref="Rows">
+				@foreach ( var kind in Built.Choices )
 				{
 					var k = kind;
 					var held = Controller?.HeldEmplacement == k;
 					var placed = Built.CellOf( k ) is not null;
-					<div class="ship emplacement @RowClass( k ) @(held ? "held" : "") @(placed ? "placed" : "")" tooltip=@( SettingsStore.LargeUiCss == "" ? "" : Does( k ) ) onmousedown=@( () => Controller.BeginEmplacement( k ) )>
+					<div class="ship emplacement @RowClass( k ) @(held ? "held" : "") @(placed ? "placed" : "")" onmousedown=@( () => Controller.BeginEmplacement( k ) )>
 						<div class="text">
 							<label class="name">@EmplacementView.NameOf( k )</label>
-							@if ( SettingsStore.LargeUiCss == "" )
-							{
-								<label class="does">@Does( k )</label>
-							}
+							<label class="does">@Does( k )</label>
 						</div>
 						<div class="mark">@(held ? "●" : placed ? "✓" : "\u00A0")</div>
 					</div>
 				}
+				</div>
+				<div class="bar" @ref="Bar"><div class="thumb" @ref="Thumb"></div></div>
+				</div>
+				<div class="more" @ref="More"><i>expand_more</i><label>@Loc.T( "emplacement.scroll" )</label><i>expand_more</i></div>
 			</div>
 		}
 
@@ -76,7 +96,14 @@
 			<div class="button" tooltip=@Loc.T( "battle.place.randomize" ) onclick=@( () => Controller.Randomize() )><i>casino</i></div>
 			<div class="button" tooltip=@Loc.T( "battle.place.clear" ) onclick=@( () => Controller.Clear() )><i>delete_sweep</i></div>
 		</div>
-		<div class="button primary ready @(Complete && !Locked ? "" : "disabled")" onclick=@( () => Controller.Ready() )>@Loc.T( "battle.place.ready" )</div>
+		@if ( Locked )
+		{
+			<div class="button ready @(CanUnready ? "" : "disabled")" onclick=@( () => Controller.Unready() )>@Loc.T( "battle.place.unready" )</div>
+		}
+		else
+		{
+			<div class="button primary ready @(Complete ? "" : "disabled")" onclick=@( () => Controller.Ready() )>@Loc.T( "battle.place.ready" )</div>
+		}
 		@if ( !Placement.IsComplete )
 		{
 			<div class="hint missing">@Loc.T( "battle.place.ready.missing" )</div>
@@ -84,6 +111,49 @@
 
 		<div class="hint">@Loc.T( HintToken )</div>
 	</div>
+
+	@if ( Controller?.ChoosingFor is { } open )
+	{
+		var number = 0;
+		<div class="card choices">
+			<label class="heading">@Loc.T( "battle.place.choices", "n", Placement.Classes[open].Length )</label>
+			@if ( !HasOrders )
+			{
+				<label class="note">@Loc.T( "battle.place.choices.look" )</label>
+			}
+			<div class="ships">
+				@foreach ( var ship in Placement.ChoicesFor( open ) )
+				{
+					var s = ship;
+					var current = Placement.Classes[open] == s;
+					var free = current || Placement.CanChoose( open, s );
+					var order = FleetOrders.OrderOf( s.Id ).Value.ToString().ToLowerInvariant();
+					number++;
+					<div class="choice @(current ? "current" : "") @(free ? "" : "taken")" onclick=@( () => Controller.Choose( s ) )>
+						<label class="key">@number</label>
+						@if ( HasOrders )
+						{
+							<div class="icon" style="background-image: url( ui/orders/@(order).png )"></div>
+						}
+						<div class="text">
+							<div class="first">
+								<label class="name">@Loc.Ship( s.Id )</label>
+								@if ( HasOrders )
+								{
+									<label class="order">@Loc.T( $"order.{order}.name" )</label>
+								}
+							</div>
+							@if ( HasOrders || !free )
+							{
+								<label class="does">@Loc.T( free ? $"order.{order}.does" : "battle.place.choices.taken" )</label>
+							}
+						</div>
+						<label class="mark">@(current ? "✓" : "\u00A0")</label>
+					</div>
+				}
+			</div>
+		</div>
+	}
 </root>
 
 @code
@@ -98,19 +168,66 @@
 
 	bool Complete => Placement.IsComplete && Built.IsComplete;
 
+	/// <summary>The player chooses the ships.</summary>
+	bool Choosing => Placement.Rules.ChooseShips;
+
+	/// <summary>Ships give orders, so the rows and the list say which. Without orders a ship's class is only its look.</summary>
+	bool HasOrders => Placement.Rules.FleetOrders;
+
 	/// <summary>Online: the fleet is locked and the opponent is still placing.</summary>
 	bool Locked => Director.Online?.LocalReady ?? false;
+
+	/// <summary>Online: the opponent isn't ready yet, so the fleet can still be unlocked.</summary>
+	bool CanUnready => Director.Online?.CanUnready ?? false;
 
 	PlacementCursor Cursor => Controller?.Cursor;
 
 	/// <summary>The left column; a placed ship is lifted once it is dragged out of it.</summary>
 	Panel Side { get; set; }
 
-	string HintToken => Controller?.HeldEmplacement is { } inHand ? (inHand == EmplacementKind.Mine ? "emplacement.hint.mine" : "emplacement.hint") : Cursor?.IsHolding == true ? "battle.place.hint.held"
+	Panel Rows { get; set; }
+
+	Panel Bar { get; set; }
+
+	Panel Thumb { get; set; }
+
+	Panel More { get; set; }
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !Rows.IsValid() || !Bar.IsValid() || !Thumb.IsValid() || !More.IsValid() )
+		{
+			return;
+		}
+
+		// The bar and the line below the list only show when the list doesn't fit; the line goes at its end.
+		var hidden = Rows.ScrollSize.y;
+		var seen = Rows.Box.Rect.Height;
+		var line = More.HasClass( "on" ) ? More.Box.RectOuter.Height : 0f; // the line's own height must not be what keeps it there
+		var scrolls = hidden - line > 4f * ScaleToScreen && seen > 0f;
+		Bar.SetClass( "on", scrolls );
+		More.SetClass( "on", scrolls );
+		More.SetClass( "end", scrolls && Rows.ScrollOffset.y >= hidden - 2f );
+		if ( scrolls )
+		{
+			Thumb.Style.Height = Length.Percent( 100f * seen / (seen + hidden) );
+			Thumb.Style.Top = Length.Percent( 100f * Math.Clamp( Rows.ScrollOffset.y, 0f, hidden ) / (seen + hidden) );
+		}
+	}
+
+	string HintToken => Controller?.HeldEmplacement is { } inHand ? (Emplacements.IsAfloat( inHand ) ? "emplacement.hint.mine" : "emplacement.hint") : Cursor?.IsHolding == true ? "battle.place.hint.held"
 		: Cursor?.FocusedSlot is not null ? "battle.place.hint.focused"
 		: "battle.place.hint.idle";
 
 	string Reason => Controller?.Reason();
+
+	// The arrow lies on the row, which would pick the ship up.
+	void ToggleChoice( PanelEvent e, int slot )
+	{
+		e.StopPropagation();
+		Controller.ToggleChoice( slot );
+	}
 
 	/// <summary>The class of an emplacement's row, for the tutorial's spotlight.</summary>
 	internal static string RowClass( EmplacementKind kind ) => $"row-{kind.ToString().ToLowerInvariant()}";
@@ -131,6 +248,7 @@
 		}
 
 		h.Add( Locked );
+		h.Add( CanUnready );
 		h.Add( Reason );
 		h.Add( Controller?.PreviewVisible );
 		h.Add( Loc.LanguageCode );
@@ -139,6 +257,7 @@
 		for ( var i = 0; i < (Placement?.Count ?? 0); i++ )
 		{
 			h.Add( Placement[i] is not null );
+			h.Add( Placement.Classes[i].Id );
 		}
 
 		return h.ToHashCode();

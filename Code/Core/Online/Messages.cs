@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using Schiffe.Core.Fairness;
+using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
 using Schiffe.Core.Orders;
@@ -28,6 +29,15 @@ public sealed record MatchConfigMessage( string MatchId, string MapId, RuleSet R
 /// </summary>
 public sealed record FleetCommitmentMessage( IReadOnlyList<Commitment> Commitments, Commitment? Emplacements = null ) : OnlineMessage;
 
+/// <summary>
+/// The sender wants its fleet and coin toss commitments back, to place again. The peer answers with <see cref="FleetWithdrawAccepted"/>, unless
+/// it committed its own fleet meanwhile: then it ignores this, and its commitment (already on the way) tells the sender that the match is on.
+/// </summary>
+public sealed record FleetWithdraw : OnlineMessage;
+
+/// <summary>The sender dropped the peer's commitments: the peer places again and commits anew.</summary>
+public sealed record FleetWithdrawAccepted : OnlineMessage;
+
 /// <summary>Coin toss: <c>SHA256(nonce)</c>.</summary>
 public sealed record CoinTossCommit( Commitment Commitment ) : OnlineMessage;
 
@@ -41,10 +51,11 @@ public sealed record CoinTossReveal( byte[] Nonce ) : OnlineMessage;
 public sealed record Fire( int TurnNumber, IReadOnlyList<Coord> Targets ) : OnlineMessage;
 
 /// <summary>
-/// The attacker's fleet order. <paramref name="Strength"/> and <paramref name="Quarter"/> are claims about the sender's own ship; they are
-/// checked against the <see cref="FinalReveal"/>. The shots are answered with <see cref="Answer"/>s, a scan with a <see cref="ScanAnswer"/>.
+/// The attacker's fleet order. It names the class of the ship that gives it: that the sender has such a ship, its <paramref name="Strength"/> and
+/// <paramref name="Quarter"/> are claims, checked against the <see cref="FinalReveal"/>. The shots are answered with <see cref="Answer"/>s, a scan
+/// with a <see cref="ScanAnswer"/>, a ping with a <see cref="SonarAnswer"/>.
 /// </summary>
-public sealed record OrderMessage( int TurnNumber, FleetOrder Order, int Strength, int? Quarter ) : OnlineMessage;
+public sealed record OrderMessage( int TurnNumber, FleetOrder Order, int Strength, int? Quarter, Coord? Jammer = null ) : OnlineMessage;
 
 /// <summary>
 /// With emplacements, the defender's first answer to every order: which of its emplacements act, empty for none. Checked at the final reveal.
@@ -60,7 +71,15 @@ public sealed record AreaAnswer( int Area ) : OnlineMessage;
 /// </summary>
 public sealed record ScanAnswer( int Count, IReadOnlyList<Coord>? Sites = null ) : OnlineMessage;
 
-/// <summary>The salted reveal of one sunk ship: commitment index, canonical placement bytes, salt.</summary>
+/// <summary>
+/// The defender's answer to a sonar: for each ping the cells to the nearest ship, -1 for nothing heard. Checked at the final reveal.
+/// </summary>
+public sealed record SonarAnswer( IReadOnlyList<int> Distances ) : OnlineMessage;
+
+/// <summary>
+/// The salted reveal of one sunk ship: the number of its commitment, canonical placement bytes, salt. The numbers are drawn at random, so one
+/// says nothing about the ships still hidden.
+/// </summary>
 public sealed record SunkReveal( int ShipIndex, byte[] PlacementBytes, Salt Salt );
 
 /// <summary>
@@ -104,6 +123,26 @@ public enum OnlineEndReason
 
 /// <summary>A peer's own conclusion. Advisory: each side decides from what it verified itself.</summary>
 public sealed record Verdict( int Winner, OnlineEndReason Reason, int Culprit ) : OnlineMessage;
+
+/// <summary>
+/// A test tool of the game's author (ADR-0057). The receiver refuses it from anyone else. A host sends what it did, and the guest answers with
+/// <see cref="AdminSeen"/>. A guest asks, and does it once the host has sent the same back; <see cref="AdminRefused"/> if the match has gone on meanwhile.
+/// </summary>
+/// <param name="Moves">Number of commands in the log before this one: tells whether both sides mean the same moment.</param>
+/// <param name="Move">With <see cref="AdminAction.ForgetArea"/>: where the ship lies now. Not in the log.</param>
+public sealed record AdminMessage( int Moves, AdminCommand Command, ShipMove? Move = null ) : OnlineMessage;
+
+/// <summary>A ship of the fleet, by index, that a test tool puts somewhere else.</summary>
+public sealed record ShipMove( int Index, Coord Origin, Orientation Orientation );
+
+/// <summary>The guest has done a tool of the host. Moves it sent before this are void, since the match changed under them.</summary>
+public sealed record AdminSeen : OnlineMessage;
+
+/// <summary>The host did not do the tool the guest asked for.</summary>
+public sealed record AdminRefused : OnlineMessage;
+
+/// <summary>The sender's hidden fleet, after <see cref="AdminAction.ShowFleet"/>.</summary>
+public sealed record FleetShown( IReadOnlyList<ShipPlacement> Ships, IReadOnlyList<Emplacement> Emplacements ) : OnlineMessage;
 
 /// <summary>The sender gives up.</summary>
 public sealed record Forfeit : OnlineMessage;

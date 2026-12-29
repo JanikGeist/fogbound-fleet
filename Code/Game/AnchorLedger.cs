@@ -50,6 +50,7 @@ public static class AnchorLedger
 	private const float FailedRefreshSeconds = 30f;
 	private const float IdleRefreshSeconds = 300f;
 	private const float LoadingSeconds = 15f;
+	private const float ChangesSeconds = 30f; // how long the balance waits for the author's changes
 	private const float PatienceSeconds = 45f; // sending is batched for about 20 s, then the refresh has to see it
 
 	private const string PurchasesFile = "purchases.txt";
@@ -69,6 +70,9 @@ public static class AnchorLedger
 	private static float _startedAt = -1f;
 	private static bool _uploaded = true; // until the package says otherwise
 	private static ServiceRecord _backend; // without the purchases on their way
+	private static AccountChanges _changes; // the author's (ADR-0058); null until they are known
+	private static bool _changesRead;
+	private static readonly HashSet<string> _correcting = new(); // stat corrections sent in this session
 	private static List<string> _purchases; // ids of bought items the backend has not confirmed yet
 
 	/// <summary>What the backend has confirmed, and the purchases on their way there (ADR-0050); null until it has answered.</summary>
@@ -274,14 +278,26 @@ public static class AnchorLedger
 			return;
 		}
 
+		if ( _changes is null )
+		{
+			if ( RealTime.Now - _startedAt < ChangesSeconds )
+			{
+				return; // better a moment without a balance than a wrong one
+			}
+
+			_changes = AccountChanges.None; // the next refresh asks again
+		}
+
 		var unlocked = all.Where( a => a.IsUnlocked ).Select( a => a.Name ).ToList();
 		_pendingUnlocks.ExceptWith( unlocked );
-		var key = $"{_sumsAt.Ticks}|{string.Join( ",", unlocked )}";
+		var key = $"{_sumsAt.Ticks}|{string.Join( ",", unlocked )}|{_changes.Serialize()}";
 		if ( key != _unlockedKey )
 		{
 			_unlockedKey = key;
-			_backend = new ServiceRecord( unlocked, _sums );
+			var known = new ServiceRecord( unlocked, _sums );
+			_backend = _changes.ApplyTo( known );
 			AddPurchases();
+			SendChanges( known );
 		}
 	}
 
@@ -302,6 +318,7 @@ public static class AnchorLedger
 	{
 		_refreshing = true;
 		var answered = false;
+		var changes = ReadChangesAsync(); // at the same time; it doesn't throw
 		try
 		{
 			var stats = ServiceStats.LocalPlayer;
@@ -323,9 +340,48 @@ public static class AnchorLedger
 		}
 		finally
 		{
+			await changes;
 			_refreshing = false;
-			var waiting = _sums is null || _purchases is { Count: > 0 } || _pendingUnlocks.Count > 0 || (_payout is not null && Confirmed is not null && !_payout.IsConfirmedBy( Confirmed ));
-			_nextRefresh = RealTime.Now + (!waiting ? IdleRefreshSeconds : answered ? PendingRefreshSeconds : FailedRefreshSeconds);
+			var waiting = _sums is null || !_changesRead || _purchases is { Count: > 0 } || _pendingUnlocks.Count > 0 || (_payout is not null && Confirmed is not null && !_payout.IsConfirmedBy( Confirmed ));
+			_nextRefresh = RealTime.Now + (!waiting ? IdleRefreshSeconds : answered && _changesRead ? PendingRefreshSeconds : FailedRefreshSeconds);
+		}
+	}
+
+	/// <summary>Reads what the author changed about this player. Without an answer the last one stays.</summary>
+	private static async Task ReadChangesAsync()
+	{
+		if ( await AccountChangesTable.ReadAsync( (long)Sandbox.Utility.Steam.SteamId ) is { } entry )
+		{
+			_changes = entry.Changes;
+			_changesRead = true;
+		}
+	}
+
+	/// <summary>Sends the stats the author corrected, each once with its mark, and unlocks the achievements the backend lacks.</summary>
+	private static void SendChanges( ServiceRecord known )
+	{
+		if ( !_changesRead )
+		{
+			return;
+		}
+
+		var stats = _changes.Unsent( known ).Where( s => _correcting.Add( s.Id ) ).ToList();
+		foreach ( var s in stats )
+		{
+			ServiceStats.Increment( s.Key, s.Amount );
+			ServiceStats.Increment( AccountChanges.SentPrefix + s.Id, 1 );
+		}
+
+		if ( stats.Count > 0 )
+		{
+			_sentAt = DateTime.UtcNow;
+			ServiceStats.Flush();
+			Log.Info( $"Account: {stats.Count} stats corrected by the author" );
+		}
+
+		foreach ( var id in _changes.Achievements.Where( a => !known.IsUnlocked( a ) && _correcting.Add( a ) ) )
+		{
+			ServiceAchievements.Unlock( id );
 		}
 	}
 
@@ -364,13 +420,25 @@ public static class AnchorLedger
 		}
 	}
 
+	/// <summary>Reads everything again soon, after the author changed something about their own account.</summary>
+	public static void Reread() => _nextRefresh = Math.Min( _nextRefresh, RealTime.Now + 1f );
+
+	/// <summary>True while the balance is a made-up one (<see cref="Fake"/>).</summary>
+	public static bool IsTest => _faked;
+
+	/// <summary>What the backend knows of somebody who has never played.</summary>
+	public static ServiceRecord NewPlayer => new( Array.Empty<string>(), new Dictionary<string, double>() );
+
+	/// <summary>Goes on with a test balance made from the present one.</summary>
+	public static void Test( Func<ServiceRecord, ServiceRecord> change ) => Fake( change( Confirmed ?? NewPlayer ) );
+
 	/// <summary>
-	/// Verification hook, editor only: shows the UI as if the backend had answered with this record (null: back to the real one).
+	/// Test balance, for the editor and the author (ADR-0057): shows the UI as if the backend had answered with this record (null: back to the real one).
 	/// Purchases made meanwhile are neither sent nor saved.
 	/// </summary>
 	public static void Fake( ServiceRecord record )
 	{
-		if ( !Application.IsEditor )
+		if ( !Application.IsEditor && !AdminAccess.Local )
 		{
 			return;
 		}

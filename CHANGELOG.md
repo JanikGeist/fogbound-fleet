@@ -5,6 +5,34 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+Two new ships, a fleet of your own choice, three more emplacements and six skins. Both players need this version to play online.
+
+### Added
+- Choose your ships in every rule set, against the AI and online: the arrow beside a ship in the tray (or X) lists every ship of that length. The game remembers your fleet. The enemy knows only the
+  lengths until a ship gives its order or sinks, and so do you.
+- Two new ships with their own models, sounds and radio lines. The battlecruiser (4 cells) fires a bracket: up to 5 shells outwards along a line, over cells already hit. The frigate (3 cells) has a
+  sonar: instead of a shot it tells how far away the nearest ship is. Outside Fleet Orders they only change the look of your fleet.
+- Six skins for the new ships in the shop: Tiger and Wildfire for the battlecruiser, Echo Sounder and Frigatebird for the frigate, Tartan and Stained Glass for both. Tiger and Echo Sounder have an extra
+  colour each: White Tiger and Amber Scope.
+- Three more emplacements to choose from in Fleet Orders. The jamming station keeps your next order from giving anything away, the coastal battery answers a nearby broadside with
+  two shots of its own at the battleship, and the decoy hulk looks like a ship to a spotter plane.
+  Each has its own model, movement and sounds: the station's aerial turns, and the battery's turret swings to its target.
+- The developer has test tools. If they use one in an online match, both players see a note and the match does not count. They can also give or correct a player's anchors, unlocks and stats.
+- While you play, the game publishes your Steam name and whether you are in the menu, against the AI or online, so the developer can see who is playing. The credits explain it.
+
+### Changed
+- Chat opens with T instead of Enter. Enter also readied the fleet and fired shots.
+
+### Fixed
+- Online: you can take Ready back and move your ships again, until the other player is ready too.
+- Credits: long lines no longer run into each other.
+- Placement: the Ready button stays on the screen with all emplacements listed. If the list doesn't fit it scrolls, and a scrollbar shows it.
+
+### Removed
+- The dummy emplacement: it hardly ever fooled anyone. The decoy hulk does that job now.
+
 ## [1.0.0] - 2026-12-27
 
 First public release.

@@ -18,7 +18,7 @@ public enum EmplacementCheck
 	/// <summary>Not an island cell.</summary>
 	NotLand,
 
-	/// <summary>A mine needs open water.</summary>
+	/// <summary>A mine or decoy hulk needs open water.</summary>
 	NotWater,
 
 	/// <summary>One of the player's ships lies there.</summary>
@@ -30,7 +30,7 @@ public enum EmplacementCheck
 
 /// <summary>
 /// The local player's emplacements while they are being placed (GDD §4.6), the counterpart of <see cref="FleetPlacement"/>. Every state is a
-/// legal part of a set. Building on an island that is taken replaces what stands there; only the dummy doesn't count towards the limit.
+/// legal part of a set. Building on an island that is taken replaces what stands there.
 /// </summary>
 public sealed class EmplacementPlacement
 {
@@ -40,13 +40,18 @@ public sealed class EmplacementPlacement
 	private readonly Func<Coord, bool> _hasShip;
 
 	/// <summary>Creates an empty placement; <paramref name="active"/> is false in a match without emplacements. <paramref name="hasShip"/> tells where the player's ships lie.</summary>
-	public EmplacementPlacement( GridShape grid, bool active, Func<Coord, bool>? hasShip = null )
+	/// <param name="choices">The kinds to choose from; all when null.</param>
+	public EmplacementPlacement( GridShape grid, bool active, Func<Coord, bool>? hasShip = null, IReadOnlyList<EmplacementKind>? choices = null )
 	{
+		Choices = choices ?? Emplacements.Choices;
 		_hasShip = hasShip ?? (_ => false);
 		_grid = grid;
 		_islands = Emplacements.Islands( grid );
 		IsActive = active;
 	}
+
+	/// <summary>The kinds the player chooses from, in menu order.</summary>
+	public IReadOnlyList<EmplacementKind> Choices { get; }
 
 	/// <summary>True if this match is played with emplacements.</summary>
 	public bool IsActive { get; }
@@ -60,20 +65,8 @@ public sealed class EmplacementPlacement
 	/// <summary>Raised after every change.</summary>
 	public event Action? Changed;
 
-	/// <summary>How many of <see cref="Emplacements.Choices"/> are built.</summary>
-	public int Chosen
-	{
-		get
-		{
-			var n = 0;
-			foreach ( var e in _placed )
-			{
-				n += e.Kind == EmplacementKind.Dummy ? 0 : 1;
-			}
-
-			return n;
-		}
-	}
+	/// <summary>How many of <see cref="Choices"/> are built.</summary>
+	public int Chosen => _placed.Count;
 
 	/// <summary>The cell an emplacement stands on, or null.</summary>
 	public Coord? CellOf( EmplacementKind kind )
@@ -108,23 +101,18 @@ public sealed class EmplacementPlacement
 	{
 		if ( !IsActive || !Emplacements.FitsTerrain( _grid, kind, cell ) )
 		{
-			return kind == EmplacementKind.Mine ? EmplacementCheck.NotWater : EmplacementCheck.NotLand;
+			return Emplacements.IsAfloat( kind ) ? EmplacementCheck.NotWater : EmplacementCheck.NotLand;
 		}
 
-		if ( kind == EmplacementKind.Mine && _hasShip( cell ) )
+		if ( Emplacements.IsAfloat( kind ) && _hasShip( cell ) )
 		{
 			return EmplacementCheck.OnShip;
-		}
-
-		if ( kind == EmplacementKind.Dummy )
-		{
-			return EmplacementCheck.Ok;
 		}
 
 		var others = 0;
 		foreach ( var e in _placed )
 		{
-			others += e.Kind == kind || e.Kind == EmplacementKind.Dummy || SameIsland( e.Cell, cell ) ? 0 : 1;
+			others += e.Kind == kind || Replaces( cell, e.Cell ) ? 0 : 1;
 		}
 
 		return others < Emplacements.PerSide ? EmplacementCheck.Ok : EmplacementCheck.TooMany;
@@ -136,7 +124,7 @@ public sealed class EmplacementPlacement
 		var check = Check( kind, cell );
 		if ( check == EmplacementCheck.Ok )
 		{
-			_placed.RemoveAll( e => e.Kind == kind || SameIsland( e.Cell, cell ) );
+			_placed.RemoveAll( e => e.Kind == kind || Replaces( cell, e.Cell ) );
 			_placed.Add( new Emplacement( kind, cell ) );
 			Changed?.Invoke();
 		}
@@ -156,12 +144,12 @@ public sealed class EmplacementPlacement
 		return true;
 	}
 
-	/// <summary>Takes the mine away if a ship was put on it.</summary>
-	public void ClearCoveredMine()
+	/// <summary>Takes a mine or decoy hulk away if a ship was put on it.</summary>
+	public void ClearCovered()
 	{
-		if ( CellOf( EmplacementKind.Mine ) is { } cell && _hasShip( cell ) )
+		if ( _placed.RemoveAll( e => Emplacements.IsAfloat( e.Kind ) && _hasShip( e.Cell ) ) > 0 )
 		{
-			Remove( EmplacementKind.Mine );
+			Changed?.Invoke();
 		}
 	}
 
@@ -189,10 +177,10 @@ public sealed class EmplacementPlacement
 		}
 
 		_placed.Clear();
-		_placed.AddRange( AiEmplacements.Place( _grid, _hasShip, rng ) );
+		_placed.AddRange( AiEmplacements.Place( _grid, _hasShip, rng, Choices ) );
 		Changed?.Invoke();
 	}
 
-	// Water is no island: a mine never shares one.
-	private bool SameIsland( Coord a, Coord b ) => _grid.IsLand( a ) && _islands[_grid.IndexOf( a )] == _islands[_grid.IndexOf( b )];
+	// Water is no island: mine and hulk only make way for each other on the very same cell.
+	private bool Replaces( Coord next, Coord old ) => next == old || Emplacements.SameIsland( _grid, _islands, next, old );
 }

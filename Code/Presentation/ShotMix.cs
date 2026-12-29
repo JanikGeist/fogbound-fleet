@@ -74,8 +74,8 @@ public static class ShotMix
 	/// <summary>The gun voice for a ship class key (<c>ShipModels.ClassOf</c>); unknown or null gives <see cref="GunSize.Medium"/>.</summary>
 	public static GunSize GunFor( string? classKey ) => classKey switch
 	{
-		"destroyer" or "submarine" => GunSize.Small,
-		"battleship" => GunSize.Large,
+		"destroyer" or "submarine" or "frigate" => GunSize.Small,
+		"battleship" or "battlecruiser" => GunSize.Large,
 		"carrier" => GunSize.AntiAir,
 		_ => GunSize.Medium,
 	};

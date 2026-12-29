@@ -9,7 +9,7 @@ namespace Schiffe.Core.Online;
 public static class OnlineProtocol
 {
 	/// <summary>Protocol revision exchanged in <see cref="Hello"/>; peers with a different value don't play together.</summary>
-	public const int Version = 6;
+	public const int Version = 8;
 
 	/// <summary>Seat of the host (listen server owner).</summary>
 	public const int HostSeat = 0;

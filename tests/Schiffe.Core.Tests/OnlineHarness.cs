@@ -102,10 +102,11 @@ internal sealed class Link
 		}
 	}
 
-	public Fleet Place( int seat, ulong seed )
+	/// <summary>Places and commits a random fleet with these ships (null: the standard fleet).</summary>
+	public Fleet Place( int seat, ulong seed, List<ShipClassDef>? ships = null )
 	{
 		var rng = new DeterministicRng( seed );
-		Assert.IsTrue( RandomPlacer.TryPlace( Grid, Rules, rng, out var fleet ) );
+		Assert.IsTrue( RandomPlacer.TryPlace( Grid, Rules, rng, out var fleet, ships: ships ) );
 		Assert.IsTrue( this[seat].SubmitFleet( fleet, AiEmplacements.Place( Grid, Rules, c => fleet.ShipIndexAt( c ) >= 0, rng ) ) );
 		Pump();
 		return fleet;
@@ -120,6 +121,13 @@ internal sealed class Link
 			var s = this[seat];
 			if ( ai[seat] is null || s.Phase != OnlineSessionPhase.Battle || s.Match!.Step != BattleStep.AwaitingShot || s.Match.CurrentSeat != seat )
 			{
+				continue;
+			}
+
+			if ( s.Match.CounterTargets is { } battery )
+			{
+				fired |= s.TryFire( battery ).IsAccepted;
+				Pump();
 				continue;
 			}
 

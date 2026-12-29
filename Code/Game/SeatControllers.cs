@@ -60,6 +60,14 @@ public sealed class LocalHumanController : ITurnSeat
 		IsPicking = true;
 	}
 
+	/// <summary>The turn is no longer this seat's to decide (a test tool changed the match).</summary>
+	public void Stop()
+	{
+		IsPicking = false;
+		_picks.Clear();
+		_order = null;
+	}
+
 	/// <summary>Gives a fleet order instead of picking a target. The session has checked it. False if it's not the time.</summary>
 	public bool Request( FleetOrder order )
 	{

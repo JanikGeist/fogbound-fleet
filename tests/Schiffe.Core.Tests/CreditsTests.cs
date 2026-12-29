@@ -63,7 +63,8 @@ public class CreditsTests
 				.SelectMany( f => System.Text.Json.JsonDocument.Parse( File.ReadAllText( f ) ).RootElement.EnumerateObject().Select( p => p.Name ) )
 				.ToHashSet();
 			var tokens = Credits.Sections.Select( s => s.HeadingToken ).Concat( Credits.Sections.SelectMany( s => s.Entries ).Select( e => e.DetailToken ) )
-				.Append( "credits.title" ).Append( "credits.none_yet" ).Append( "menu.credits" );
+				.Append( "credits.title" ).Append( "credits.none_yet" ).Append( "menu.credits" )
+				.Append( "credits.privacy.title" ).Append( "credits.privacy.playing" ).Append( "credits.privacy.tools" );
 			foreach ( var token in tokens )
 			{
 				Assert.IsTrue( keys.Contains( token ), $"{lang} lacks '{token}'" );

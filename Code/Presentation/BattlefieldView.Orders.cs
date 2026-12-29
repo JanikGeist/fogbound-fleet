@@ -28,6 +28,8 @@ public sealed partial class BattlefieldView
 	private WaterMark _orderShip;
 	private readonly WaterMark[] _lampOutline = new WaterMark[2];
 	private readonly ScanState[] _scans = new ScanState[2];
+	private readonly SonarEcho[] _echoes = new SonarEcho[2];
+	private readonly int[] _echoTurns = new int[2]; // turns the side that pinged still has with the answer in view
 	private readonly int?[] _lampQuarter = new int?[2];
 	private readonly bool[] _scoutAway = new bool[2];
 	private readonly Station[] _stations = new Station[2];
@@ -37,6 +39,9 @@ public sealed partial class BattlefieldView
 
 	/// <summary>Raised when the count of a scan appears.</summary>
 	public event System.Action<ScanResolved> ScanPresented;
+
+	/// <summary>Raised when the answer of a sonar appears.</summary>
+	public event System.Action<SonarResolved> SonarPresented;
 
 	/// <summary>The parent of short-lived effects.</summary>
 	internal GameObject EffectsRoot => _fx;
@@ -53,6 +58,7 @@ public sealed partial class BattlefieldView
 		for ( var seat = 0; seat < 2; seat++ )
 		{
 			_scans[seat] = null;
+			_echoes[seat] = null;
 			_lampQuarter[seat] = null;
 			SetScoutAway( seat, false );
 			if ( _stations[seat]?.Flyer is { } flyer && flyer.IsValid() )
@@ -103,6 +109,32 @@ public sealed partial class BattlefieldView
 		}
 	}
 
+	/// <summary>Turns of the side that pinged for which the marks of the answer stay.</summary>
+	public const int EchoTurns = 2;
+
+	/// <summary>
+	/// The turn passes to <paramref name="seat"/>. A ping takes the whole turn, so its answer stays through the next <see cref="EchoTurns"/> turns of the
+	/// side that pinged and goes when they are over.
+	/// </summary>
+	public void PassEchoes( int seat )
+	{
+		_echoTurns[1 - seat]--;
+		if ( _echoTurns[seat] <= 0 )
+		{
+			ClearEcho( seat );
+		}
+	}
+
+	/// <summary>Takes away the answer to a ping on a seat's waters.</summary>
+	public void ClearEcho( int seat )
+	{
+		_echoes[seat] = null;
+		if ( _marks[seat].IsValid() )
+		{
+			_marks[seat].ShowEcho( null );
+		}
+	}
+
 	// After a rebuild (a changed layout), which took the plane with it, the scout circles on over the new place of its area.
 	private void RestoreScouts()
 	{
@@ -126,8 +158,9 @@ public sealed partial class BattlefieldView
 		}
 	}
 
-	/// <summary>Shows what an aimed order would hit in enemy waters; null cells take the marks away.</summary>
-	public void SetOrderAim( FleetOrder order, IReadOnlyList<Coord> cells, IReadOnlyList<Coord> open )
+	/// <summary>Shows what an aimed order would hit in enemy waters; null cells take the marks away. <paramref name="range"/>: how far a sonar hears,
+	/// <paramref name="rings"/>: the cells each distance from 1 on would mean, <paramref name="reach"/>: the cells a bracket gets to if it keeps hitting.</summary>
+	public void SetOrderAim( FleetOrder order, IReadOnlyList<Coord> cells, IReadOnlyList<Coord> open, int range = 0, IReadOnlyList<Coord> reach = null, IReadOnlyList<List<Coord>> rings = null )
 	{
 		if ( _marks[MatchSession.AiSeat] is not { } marks || !marks.IsValid() )
 		{
@@ -140,7 +173,7 @@ public sealed partial class BattlefieldView
 		}
 		else
 		{
-			marks.ShowAim( order, cells, open );
+			marks.ShowAim( order, cells, open, range, reach, rings );
 		}
 	}
 
@@ -246,6 +279,14 @@ public sealed partial class BattlefieldView
 		ScanPresented?.Invoke( scan );
 	}
 
+	internal void PresentSonar( SonarResolved sonar )
+	{
+		_echoes[sonar.Defender] = sonar.Echoes[0];
+		_echoTurns[sonar.Defender] = EchoTurns;
+		_marks[sonar.Defender].ShowEcho( sonar.Echoes[0] );
+		SonarPresented?.Invoke( sonar );
+	}
+
 	/// <summary>A muzzle flash inside the fog of the enemy zone: the banks light up from within, the ship stays unseen.</summary>
 	internal void FogFlash( Vector3 at, float seconds, float radiusCells )
 	{
@@ -282,6 +323,7 @@ public sealed partial class BattlefieldView
 		for ( var seat = 0; seat < 2; seat++ )
 		{
 			ShowScan( seat );
+			_marks[seat].ShowEcho( _echoes[seat] );
 			if ( _lampQuarter[seat] is { } quarter )
 			{
 				ShowLamps( seat, ZoneOf( seat ), quarter );

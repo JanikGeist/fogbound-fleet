@@ -11,7 +11,7 @@ using Schiffe.Core.Util;
 namespace Schiffe.Core.Match;
 
 /// <summary>
-/// The match state machine: pure and deterministic, no fleets, no clock, no randomness except the seeded offline toss.
+/// The match state machine: pure and deterministic, no fleets, no clock, no randomness except the seeded offline toss and the seeded target of a coastal battery.
 /// Setup → Placement → CoinToss → Battle (AwaitingShot ⇄ AwaitingResolution) → Finished.
 /// Every command is validated first and rejected with a <see cref="RejectReason"/> without touching state.
 /// Accepted commands are logged (<see cref="Commands"/>) and produce events (<see cref="DrainEvents"/>).
@@ -36,6 +36,10 @@ public sealed class Match
 	private readonly List<MatchEvent> _events = new();
 	private readonly int[] _pause = new int[2];
 	private bool _mineHit;
+	private bool _jammed; // the order just given named no area
+	private bool _counterOwed; // a coastal battery answered: the defender's next turn opens with its shot
+	private const ulong CounterStream = 1000; // plus the turn number: a stream of the seed per answer of a coastal battery
+	private Coord[]? _counterShots; // the cells it fires at, while that is due or the shells are on their way
 	private readonly int[,] _cooldown = new int[2, FleetOrders.All.Length];
 	private readonly bool[] _cooldownCut = new bool[2];
 	private readonly List<Coord> _scan = new();
@@ -44,7 +48,10 @@ public sealed class Match
 	private int _pendingIndex;
 	private bool _orderGiven;
 	private OrderKind _lastOrder;
+	private GiveOrderCommand? _order;
+	private BracketRun? _bracket;
 	private bool _torpedoRunning;
+	private bool _ordersOpened; // by a test tool, without a hit
 
 	/// <summary>Creates a match in <see cref="MatchPhase.Setup"/>.</summary>
 	public Match( MatchSettings settings )
@@ -79,7 +86,7 @@ public sealed class Match
 	public FinishReason? Reason { get; private set; }
 
 	/// <summary>Shots the current seat has to fire this turn (0 unless awaiting a shot).</summary>
-	public int ShotsRequired => Step == BattleStep.AwaitingShot ? RequiredShots( CurrentSeat ) : 0;
+	public int ShotsRequired => Step == BattleStep.AwaitingShot ? _counterShots?.Length ?? RequiredShots( CurrentSeat ) : 0;
 
 	/// <summary>Shots fired but not yet resolved.</summary>
 	public int PendingShots => Step == BattleStep.AwaitingResolution ? _pending.Count - _pendingIndex : 0;
@@ -88,7 +95,7 @@ public sealed class Match
 	public Coord? NextPendingShot => Step == BattleStep.AwaitingResolution ? _pending[_pendingIndex] : null;
 
 	/// <summary>The seat that has to resolve the pending shots (the defender), or -1.</summary>
-	public int Resolver => Step is BattleStep.AwaitingResolution or BattleStep.AwaitingScan or BattleStep.AwaitingDefence ? 1 - CurrentSeat : -1;
+	public int Resolver => Step is BattleStep.AwaitingResolution or BattleStep.AwaitingScan or BattleStep.AwaitingSonar or BattleStep.AwaitingDefence ? 1 - CurrentSeat : -1;
 
 	/// <summary>The unshot cells a spotter plane is looking at (empty unless <see cref="BattleStep.AwaitingScan"/>).</summary>
 	public IReadOnlyList<Coord> PendingScan => Step == BattleStep.AwaitingScan ? _scan : Array.Empty<Coord>();
@@ -96,11 +103,20 @@ public sealed class Match
 	/// <summary>The unshelled land cells a spotter plane is looking at; an emplacement there is seen.</summary>
 	public IReadOnlyList<Coord> PendingScanLand => Step == BattleStep.AwaitingScan ? _scanLand : Array.Empty<Coord>();
 
+	/// <summary>The cells a sonar is listening at (empty unless <see cref="BattleStep.AwaitingSonar"/>).</summary>
+	public IReadOnlyList<Coord> PendingPings => Step == BattleStep.AwaitingSonar ? _orderCells : Array.Empty<Coord>();
+
 	/// <summary>True if this match is played with emplacements: the rules have them and the map has the islands.</summary>
 	public bool HasEmplacements => _boards[0].HasEmplacements;
 
 	/// <summary>True once either side has hit a ship, an emplacement or a mine: from then on both fleets may give orders.</summary>
-	public bool OrdersUnlocked => Settings.Rules.FleetOrders && (HasHit( _boards[0] ) || HasHit( _boards[1] ));
+	public bool OrdersUnlocked => Settings.Rules.FleetOrders && (_ordersOpened || HasHit( _boards[0] ) || HasHit( _boards[1] ));
+
+	/// <summary>
+	/// Where the coastal battery of the current seat fires now, else null. The rules choose the cells and take no others, so whoever drives the match sends
+	/// them at once, without asking the player. The seat's turn proper follows it, with its orders and countdowns.
+	/// </summary>
+	public IReadOnlyList<Coord>? CounterTargets => Step == BattleStep.AwaitingShot ? _counterShots : null;
 
 	/// <summary>True if the current seat already gave an order this turn (after a scan the shot is still to come).</summary>
 	public bool OrderGivenThisTurn => _orderGiven;
@@ -119,8 +135,11 @@ public sealed class Match
 	public bool OrderCooldownCut( int seat, OrderKind kind )
 		=> _cooldownCut[CheckSeat( seat )] && _cooldown[seat, (int)kind] > 0 && _cooldown[seat, (int)kind] >= _pause[seat];
 
-	/// <summary>True while a seat's ship can give its order, now or after the cooldown: the fleet has one and it is not sunk.</summary>
-	public bool HasOrder( int seat, OrderKind kind ) => !IsShipSunk( CheckSeat( seat ), kind ) && Settings.Rules.FindClass( FleetOrders.ClassOf( kind ) ) is not null;
+	/// <summary>
+	/// True while a seat's ship can give its order, now or after the cooldown: the fleet has one and it is not sunk. When players choose their ships,
+	/// true if it may have one, as far as the enemy knows.
+	/// </summary>
+	public bool HasOrder( int seat, OrderKind kind ) => _boards[1 - CheckSeat( seat )].MayHaveAfloat( FleetOrders.ClassOf( kind ) );
 
 	/// <summary>
 	/// The orders <paramref name="seat"/> may give right now. The strengths come from the seat's own keeper, so this belongs to that seat only.
@@ -128,7 +147,7 @@ public sealed class Match
 	public IReadOnlyList<AvailableOrder> AvailableOrders( int seat, IFleetKeeper keeper )
 	{
 		var list = new List<AvailableOrder>();
-		if ( Step != BattleStep.AwaitingShot || CurrentSeat != seat || _orderGiven || !OrdersUnlocked )
+		if ( Step != BattleStep.AwaitingShot || CurrentSeat != seat || _orderGiven || _counterShots is not null || !OrdersUnlocked )
 		{
 			return list;
 		}
@@ -143,6 +162,9 @@ public sealed class Match
 
 		return list;
 	}
+
+	/// <summary>True once a test tool changed this match (<see cref="AdminCommand"/>): it doesn't count.</summary>
+	public bool ToolsUsed { get; private set; }
 
 	/// <summary>Accepted commands so far, in order.</summary>
 	public IReadOnlyList<MatchCommand> Commands => _log;
@@ -205,10 +227,18 @@ public sealed class Match
 	/// <summary>The current seat gives an order; strength and area come from its own <paramref name="keeper"/>.</summary>
 	public CommandResult GiveOrder( int seat, FleetOrder order, IFleetKeeper keeper ) => Execute( OrderCommand( seat, order, keeper ) );
 
-	/// <summary>The command for an order: strength and area are what the seat's own <paramref name="keeper"/> says. Every order of a ship names a smaller area.</summary>
+	/// <summary>The command for an order: strength and area are what the seat's own <paramref name="keeper"/> says. Every order of a ship names a smaller area, unless the seat's jamming station silences it.</summary>
 	public GiveOrderCommand OrderCommand( int seat, FleetOrder order, IFleetKeeper keeper )
 	{
 		var strength = keeper.StrengthOf( order.Kind );
+		foreach ( var e in keeper.Emplacements )
+		{
+			if ( strength > 0 && e.Kind == EmplacementKind.JammingStation && CanJam( seat, order.Kind, e.Cell ) )
+			{
+				return new GiveOrderCommand( seat, order, strength, null, e.Cell );
+			}
+		}
+
 		return new GiveOrderCommand( seat, order, strength, strength > 0 && FleetOrders.RevealsQuarter( order.Kind ) ? keeper.QuarterOf( order.Kind, Quarters.NextLevel( KnownArea( seat, order.Kind ) ) ) : null );
 	}
 
@@ -216,7 +246,7 @@ public sealed class Match
 	public CommandResult ResolveScan( int seat, int count, params Coord[] sites ) => Execute( new ResolveScanCommand( seat, count, sites ) );
 
 	/// <summary>
-	/// The next answer an order needs before its shots land (defence, area or scan), from the keeper of the seat that owes it; null when none
+	/// The next answer an order needs before its shots land (defence, area, scan or sonar), from the keeper of the seat that owes it; null when none
 	/// is due. Index = seat. Online every peer only has its own keeper and calls the parts for its own seat.
 	/// </summary>
 	public MatchCommand? AnswerOrder( IFleetKeeper[] keepers ) => Step switch
@@ -224,6 +254,7 @@ public sealed class Match
 		BattleStep.AwaitingDefence => DefenceOf( keepers[1 - CurrentSeat] ),
 		BattleStep.AwaitingArea => AreaOf( keepers[CurrentSeat] ),
 		BattleStep.AwaitingScan => ScanOf( keepers[1 - CurrentSeat] ),
+		BattleStep.AwaitingSonar => SonarOf( keepers[1 - CurrentSeat] ),
 		_ => null,
 	};
 
@@ -263,16 +294,50 @@ public sealed class Match
 	public ResolveScanCommand ScanOf( IFleetKeeper defender )
 	{
 		var sites = new List<Coord>();
+		var hulk = 0;
 		foreach ( var e in defender.Emplacements )
 		{
+			hulk += e.Kind == EmplacementKind.DecoyHulk && _scan.Contains( e.Cell ) ? 1 : 0; // from the air it is a ship
 			if ( _scanLand.Contains( e.Cell ) )
 			{
 				sites.Add( e.Cell );
 			}
 		}
 
-		return new ResolveScanCommand( 1 - CurrentSeat, defender.CountShips( _scan ), sites.ToArray() );
+		return new ResolveScanCommand( 1 - CurrentSeat, defender.CountShips( _scan ) + hulk, sites.ToArray() );
 	}
+
+	/// <summary>What a sonar hears of the defender's fleet. A decoy hulk echoes like a ship.</summary>
+	public ResolveSonarCommand SonarOf( IFleetKeeper defender )
+	{
+		var board = _boards[CurrentSeat];
+		var hulks = new List<Coord>();
+		foreach ( var e in defender.Emplacements )
+		{
+			if ( e.Kind == EmplacementKind.DecoyHulk )
+			{
+				hulks.Add( e.Cell );
+			}
+		}
+
+		var distances = new int[_orderCells.Count];
+		for ( var i = 0; i < distances.Length; i++ )
+		{
+			distances[i] = -1;
+			for ( var d = 0; d <= SonarRange && distances[i] < 0; d++ )
+			{
+				var ring = Sonar.Ring( board, _orderCells[i], d );
+				if ( defender.CountShips( ring ) > 0 || ring.Exists( hulks.Contains ) )
+				{
+					distances[i] = d;
+				}
+			}
+		}
+
+		return new ResolveSonarCommand( 1 - CurrentSeat, distances );
+	}
+
+	private int SonarRange => Sonar.RangeOf( _order!.Strength, Settings.Grid );
 
 	/// <summary>The seat forfeits.</summary>
 	public CommandResult Forfeit( int seat ) => Execute( new ForfeitCommand( seat ) );
@@ -292,10 +357,12 @@ public sealed class Match
 			ResolveCommand c => DoResolve( c ),
 			GiveOrderCommand c => DoGiveOrder( c ),
 			ResolveScanCommand c => DoResolveScan( c ),
+			ResolveSonarCommand c => DoResolveSonar( c ),
 			DefendCommand c => DoDefend( c ),
 			GiveAwayCommand c => DoGiveAway( c ),
 			ForfeitCommand c => DoForfeit( c ),
 			TimeOutCommand c => DoTimeOut( c ),
+			AdminCommand c => DoAdmin( c ),
 			_ => throw new ArgumentException( "unknown command", nameof( command ) ),
 		};
 
@@ -388,6 +455,11 @@ public sealed class Match
 			return RejectReason.NotYourTurn;
 		}
 
+		if ( _counterShots is not null )
+		{
+			return c.Targets.AsSpan().SequenceEqual( _counterShots ) ? null : RejectReason.NotTheBatterysTarget;
+		}
+
 		var required = Math.Min( RequiredShots( c.Seat ), _boards[c.Seat].Count( CellState.Unknown ) );
 		return CheckTargets( _boards[c.Seat], c.Targets, required );
 	}
@@ -428,7 +500,7 @@ public sealed class Match
 
 		var order = c.Order;
 		if ( !FleetOrders.IsKnown( order.Kind ) || !Settings.Grid.Contains( order.Aim ) || order.Rotation is < 0 or > 3
-			|| (order.Kind != OrderKind.RapidFire && order.Targets.Length > 0) )
+			|| (order.Kind is not (OrderKind.RapidFire or OrderKind.Sonar) && order.Targets.Length > 0) )
 		{
 			return RejectReason.InvalidOrder;
 		}
@@ -436,6 +508,11 @@ public sealed class Match
 		if ( !OrdersUnlocked )
 		{
 			return RejectReason.OrdersLocked;
+		}
+
+		if ( _counterShots is not null )
+		{
+			return RejectReason.WrongPhase; // the battery comes first
 		}
 
 		if ( _orderGiven )
@@ -454,7 +531,7 @@ public sealed class Match
 		}
 
 		var ship = FleetOrders.ClassOf( order.Kind );
-		var quarterFits = FleetOrders.RevealsQuarter( order.Kind ) ? AreaFollows( KnownArea( c.Seat, order.Kind ), c.Quarter ) : c.Quarter is null;
+		var quarterFits = c.Jammer is { } jammer ? c.Quarter is null && CanJam( c.Seat, order.Kind, jammer ) : FleetOrders.RevealsQuarter( order.Kind ) ? AreaFollows( KnownArea( c.Seat, order.Kind ), c.Quarter ) : c.Quarter is null;
 		if ( !quarterFits || c.Strength < 1 || c.Strength > Settings.Rules.FindClass( ship )!.Length )
 		{
 			return RejectReason.InvalidOrder;
@@ -464,6 +541,11 @@ public sealed class Match
 		if ( order.Kind == OrderKind.RapidFire && CheckTargets( board, order.Targets, OrderPattern.RapidShots( c.Strength, board ) ) is { } reason )
 		{
 			return reason;
+		}
+
+		if ( order.Kind == OrderKind.Sonar )
+		{
+			return Sonar.IsValid( Settings.Grid, c.Strength, order.Targets ) ? null : RejectReason.InvalidOrder;
 		}
 
 		return OrderPattern.OpenCells( order, c.Strength, board ).Count == 0 ? RejectReason.OrderWithoutTarget : null;
@@ -479,16 +561,24 @@ public sealed class Match
 		var order = c.Order;
 		_orderGiven = true;
 		_lastOrder = order.Kind;
+		_order = c;
 		_pause[c.Seat] = FleetOrders.PauseTurns;
 		_cooldown[c.Seat, (int)order.Kind] = FleetOrders.CooldownOf( order.Kind );
 		_cooldownCut[c.Seat] = false;
+		_jammed = c.Jammer is not null;
+		if ( c.Jammer is { } jammer )
+		{
+			_boards[1 - c.Seat].AddSite( jammer, EmplacementKind.JammingStation, Emplacements.ReloadOf( EmplacementKind.JammingStation ) );
+		}
+
+		_boards[1 - c.Seat].RevealShip( FleetOrders.ClassOf( order.Kind ) );
 		if ( c.Quarter is { } quarter )
 		{
 			_boards[1 - c.Seat].RevealQuarter( FleetOrders.ClassOf( order.Kind ), quarter );
 		}
 
-		_orderCells = OrderPattern.CellsOf( order, c.Strength, Settings.Grid, HasEmplacements );
-		_events.Add( new OrderGiven( c.Seat, order, c.Strength, c.Quarter, _orderCells.ToArray() ) );
+		_orderCells = OrderPattern.CellsOn( order, c.Strength, _boards[c.Seat] );
+		_events.Add( new OrderGiven( c.Seat, order, c.Strength, c.Quarter, _orderCells.ToArray(), c.Jammer ) );
 		if ( HasEmplacements )
 		{
 			Step = BattleStep.AwaitingDefence;
@@ -522,6 +612,7 @@ public sealed class Match
 		var scratch = _boards[CurrentSeat].Clone();
 		var left = _orderCells.Count;
 		var listening = false;
+		var answering = false;
 		foreach ( var e in c.Acting )
 		{
 			if ( !scratch.SiteFits( e.Cell, e.Kind ) || !CanAct( e ) )
@@ -532,6 +623,7 @@ public sealed class Match
 			scratch.AddSite( e.Cell, e.Kind );
 			left = Math.Min( left, CellsLeft( e ) );
 			listening |= e.Kind == EmplacementKind.ListeningPost;
+			answering |= e.Kind == EmplacementKind.CoastalBattery;
 		}
 
 		if ( c.Acting.Length > 0 )
@@ -545,6 +637,7 @@ public sealed class Match
 			_events.Add( new EmplacementsActed( c.Seat, c.Acting, _orderCells.ToArray() ) );
 		}
 
+		_counterOwed = answering;
 		if ( listening )
 		{
 			Step = BattleStep.AwaitingArea;
@@ -606,6 +699,22 @@ public sealed class Match
 			return;
 		}
 
+		if ( _lastOrder == OrderKind.Sonar )
+		{
+			Step = BattleStep.AwaitingSonar;
+			return;
+		}
+
+		if ( _lastOrder == OrderKind.Bracket )
+		{
+			_bracket = new BracketRun( _order!.Order, _order.Strength );
+			_pending.Clear();
+			_pendingIndex = 0;
+			Step = BattleStep.AwaitingResolution;
+			FireBracketShell( board );
+			return;
+		}
+
 		if ( open.Count == 0 )
 		{
 			BeginTurn( 1 - CurrentSeat, TurnCause.Alternate ); // stopped before it reached anything new
@@ -614,6 +723,16 @@ public sealed class Match
 
 		Launch( CurrentSeat, open );
 		_torpedoRunning = _lastOrder == OrderKind.Torpedo;
+	}
+
+	// Every shell of a bracket is only on its way once the one before was answered.
+	private void FireBracketShell( TargetBoard board )
+	{
+		if ( _bracket!.Next( board ) is { } c )
+		{
+			_pending.Add( c );
+			_events.Add( new ShotFired( CurrentSeat, c, _pending.Count - 1, _pending.Count - 1 + _bracket.ShellsLeft ) );
+		}
 	}
 
 	private int CellsLeft( Emplacement e ) => Emplacements.CellsLeft( e.Kind, e.Cell, _lastOrder, _orderCells, Settings.Grid );
@@ -627,9 +746,53 @@ public sealed class Match
 			return false;
 		}
 
-		return e.Kind == EmplacementKind.ListeningPost
-			? KnownArea( CurrentSeat, _lastOrder ) is not { } area || Quarters.LevelOf( area ) < Quarters.MaxLevel
-			: CellsLeft( e ) < _orderCells.Count;
+		return e.Kind switch
+		{
+			EmplacementKind.ListeningPost => KnownArea( CurrentSeat, _lastOrder ) is not { } area || Quarters.LevelOf( area ) < Quarters.MaxLevel,
+			EmplacementKind.CoastalBattery => _lastOrder is OrderKind.Broadside or OrderKind.Bracket && !_jammed && _orderCells.Exists( c => Emplacements.InCoastalRange( e.Cell, c ) )
+				&& PickCounterTargets( 1 - CurrentSeat, TurnNumber ) is not null,
+			_ => CellsLeft( e ) < _orderCells.Count,
+		};
+	}
+
+	// Public facts only, like CanAct: the station stands, is loaded and fits what the enemy knows, and the order would name an area it hasn't named yet.
+	private bool CanJam( int seat, OrderKind kind, Coord cell )
+	{
+		var board = _boards[1 - seat];
+		return FleetOrders.RevealsQuarter( kind ) && board.SiteFits( cell, EmplacementKind.JammingStation ) && board.SiteAt( cell ) is not { IsReady: false }
+			&& (KnownArea( seat, kind ) is not { } area || Quarters.LevelOf( area ) < Quarters.MaxLevel);
+	}
+
+	// Random cells of open water in the area the ship of the other seat's last order gave away, those not known to be empty first. Null if none is left.
+	// They come from the seed and public facts alone, so online both sides find the same ones.
+	private Coord[]? PickCounterTargets( int seat, int turn )
+	{
+		if ( KnownArea( 1 - seat, _lastOrder ) is not { } area )
+		{
+			return null;
+		}
+
+		var open = new List<Coord>();
+		foreach ( var c in Settings.Grid.WaterCells )
+		{
+			if ( Quarters.Contains( area, c, Settings.Grid ) && _boards[seat].CanTarget( c ) )
+			{
+				open.Add( c );
+			}
+		}
+
+		var rng = new DeterministicRng( Settings.Seed, CounterStream + (ulong)turn );
+		var picks = new List<Coord>();
+		while ( picks.Count < Emplacements.CoastalShots && open.Count > 0 )
+		{
+			var worth = open.FindAll( c => _boards[seat].SpottedAt( c ) != SpottedState.Empty );
+			var from = worth.Count > 0 ? worth : open;
+			var pick = from[rng.NextInt( from.Count )];
+			picks.Add( pick );
+			open.Remove( pick );
+		}
+
+		return picks.Count == 0 ? null : picks.ToArray();
 	}
 
 	private CommandResult DoResolveScan( ResolveScanCommand c )
@@ -651,7 +814,7 @@ public sealed class Match
 
 		var board = _boards[CurrentSeat];
 		var afloatCells = Settings.Rules.TotalShipCells - board.Count( CellState.Hit ) - board.Count( CellState.Sunk );
-		if ( c.Count < 0 || c.Count > Math.Min( _scan.Count, afloatCells ) )
+		if ( c.Count < 0 || c.Count > Math.Min( _scan.Count, afloatCells + (board.HulkPossible ? 1 : 0) ) )
 		{
 			return CommandResult.Rejected( RejectReason.InconsistentResult );
 		}
@@ -677,6 +840,49 @@ public sealed class Match
 		_scanLand.Clear();
 		Step = BattleStep.AwaitingShot;
 		_events.Add( new ScanResolved( CurrentSeat, c.Seat, area, sites ) );
+		return CommandResult.Accepted;
+	}
+
+	private CommandResult DoResolveSonar( ResolveSonarCommand c )
+	{
+		if ( Phase != MatchPhase.Battle || Step != BattleStep.AwaitingSonar )
+		{
+			return CommandResult.Rejected( RejectReason.WrongPhase );
+		}
+
+		if ( !IsSeat( c.Seat ) )
+		{
+			return CommandResult.Rejected( RejectReason.InvalidSeat );
+		}
+
+		if ( c.Seat != 1 - CurrentSeat )
+		{
+			return CommandResult.Rejected( RejectReason.WrongResolver );
+		}
+
+		var board = _boards[CurrentSeat];
+		if ( c.Distances.Length != _orderCells.Count )
+		{
+			return CommandResult.Rejected( RejectReason.InconsistentResult );
+		}
+
+		for ( var i = 0; i < c.Distances.Length; i++ )
+		{
+			var d = c.Distances[i];
+			if ( d < -1 || d > SonarRange || (d >= 0 && Sonar.Ring( board, _orderCells[i], d ).Count == 0) )
+			{
+				return CommandResult.Rejected( RejectReason.InconsistentResult );
+			}
+		}
+
+		var echoes = new SonarEcho[c.Distances.Length];
+		for ( var i = 0; i < echoes.Length; i++ )
+		{
+			echoes[i] = board.AddEcho( _orderCells[i], c.Distances[i] < 0 ? null : c.Distances[i], SonarRange );
+		}
+
+		_events.Add( new SonarResolved( CurrentSeat, c.Seat, echoes ) );
+		BeginTurn( 1 - CurrentSeat, TurnCause.Alternate );
 		return CommandResult.Accepted;
 	}
 
@@ -795,7 +1001,7 @@ public sealed class Match
 			_events.Add( new ShipSunk( attacker, defender, sunk, c.Result.SunkPlacement ) );
 		}
 
-		_mineHit |= c.Result.Outcome == ShotOutcome.Mine;
+		_mineHit |= c.Result.Outcome == ShotOutcome.Mine && _counterShots is null; // nobody aimed the battery
 		if ( c.Result.Outcome is ShotOutcome.Hit or ShotOutcome.Sunk && !_cooldownCut[defender] )
 		{
 			CountDown( defender );
@@ -816,11 +1022,25 @@ public sealed class Match
 			_pendingIndex = _pending.Count; // the torpedo went off; the rest of its run never happens
 		}
 
+		if ( _bracket is not null && newAfloat > 0 )
+		{
+			_bracket.Landed( c.Result );
+			FireBracketShell( board );
+		}
+
 		if ( newAfloat == 0 )
 		{
 			Finish( attacker, FinishReason.FleetDestroyed );
 		}
-		else if ( _pendingIndex >= _pending.Count )
+		else if ( _pendingIndex < _pending.Count )
+		{
+			return CommandResult.Accepted; // the next shell of the volley
+		}
+		else if ( _counterShots is not null )
+		{
+			BeginTurn( attacker, TurnCause.ExtraShot ); // now the turn proper
+		}
+		else
 		{
 			var extra = Settings.Rules.ExtraShotOnHit && Settings.Rules.ShotPolicy.Kind == ShotPolicyKind.One && c.Result.Outcome is not (ShotOutcome.Miss or ShotOutcome.Mine);
 			BeginTurn( extra ? attacker : defender, extra ? TurnCause.ExtraShot : TurnCause.Alternate );
@@ -871,6 +1091,119 @@ public sealed class Match
 		return CommandResult.Accepted;
 	}
 
+	/// <summary>Why the match would refuse this test tool right now, or null if it would take it. Changes nothing.</summary>
+	public RejectReason? CheckAdmin( AdminCommand c )
+	{
+		if ( Phase != MatchPhase.Battle || Step != BattleStep.AwaitingShot || _counterShots is not null )
+		{
+			return RejectReason.WrongPhase;
+		}
+
+		if ( !IsSeat( c.Seat ) )
+		{
+			return RejectReason.InvalidSeat;
+		}
+
+		var board = _boards[1 - c.Seat];
+		var cells = c.Cells ?? Array.Empty<Coord>();
+		switch ( c.Action )
+		{
+			case AdminAction.ReadyOrders:
+			case AdminAction.ResetSide:
+			case AdminAction.ShowFleet:
+			case AdminAction.Defeat:
+				return null;
+			case AdminAction.PassTurn:
+				return c.Seat == CurrentSeat ? null : RejectReason.NotYourTurn;
+			case AdminAction.ForgetArea:
+				return c.Ship is null ? RejectReason.InconsistentResult : null;
+			case AdminAction.Repair:
+				var known = c.Ship is null || Settings.Rules.RevealOnSunk == RevealOnSunk.Nothing || Contains( board.SunkClasses, c.Ship.Value );
+				return cells.Length > 0 && known && c.ShipsAfloat == _afloat[c.Seat] + (c.Ship is null ? 0 : 1) && c.ShipsAfloat <= Settings.Rules.ShipCount
+					&& Array.TrueForAll( cells, x => Settings.Grid.Contains( x ) && board.StateAt( x ) is CellState.Hit or CellState.Sunk )
+					? null
+					: RejectReason.InconsistentResult;
+			case AdminAction.Shell when c.Result is not null && cells.Length == 1 && board.CanShell( cells[0] ):
+				return CheckResult( board, new ResolveCommand( c.Seat, cells[0], c.Result, c.ShipsAfloat ), _afloat[c.Seat], out _ );
+			default:
+				return RejectReason.InconsistentResult;
+		}
+	}
+
+	private CommandResult DoAdmin( AdminCommand c )
+	{
+		if ( CheckAdmin( c ) is { } reason )
+		{
+			return CommandResult.Rejected( reason );
+		}
+
+		ToolsUsed = true;
+		_events.Add( new AdminActed( c ) );
+		var board = _boards[1 - c.Seat];
+		switch ( c.Action )
+		{
+			case AdminAction.ReadyOrders:
+				_ordersOpened = true;
+				ReadyOrders( c.Seat );
+				break;
+			case AdminAction.PassTurn:
+				BeginTurn( 1 - c.Seat, TurnCause.Alternate );
+				break;
+			case AdminAction.ResetSide:
+				_boards[1 - c.Seat] = new TargetBoard( Settings.Grid, Settings.Rules );
+				_afloat[c.Seat] = Settings.Rules.ShipCount;
+				ReadyOrders( c.Seat );
+				break;
+			case AdminAction.Repair:
+				board.Repair( c.Cells!, c.Ship );
+				_afloat[c.Seat] = c.ShipsAfloat;
+				break;
+			case AdminAction.Shell:
+				board.Apply( c.Cells![0], c.Result! );
+				_afloat[c.Seat] = c.ShipsAfloat;
+				if ( c.ShipsAfloat == 0 )
+				{
+					Finish( 1 - c.Seat, FinishReason.FleetDestroyed );
+				}
+
+				break;
+			case AdminAction.ForgetArea:
+				board.ForgetQuarter( c.Ship!.Value );
+				break;
+			case AdminAction.Defeat:
+				Finish( 1 - c.Seat, FinishReason.Forfeit );
+				break;
+		}
+
+		return CommandResult.Accepted;
+	}
+
+	private void ReadyOrders( int seat )
+	{
+		foreach ( var kind in FleetOrders.All )
+		{
+			_cooldown[seat, (int)kind] = 0;
+		}
+
+		_pause[seat] = 0;
+		_cooldownCut[seat] = false;
+		_boards[1 - seat].ReadySites();
+		_orderGiven &= seat != CurrentSeat;
+	}
+
+	private static bool Contains( IReadOnlyList<ShipClassId> ids, ShipClassId id )
+	{
+		foreach ( var x in ids )
+		{
+			if ( x == id )
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	/// <summary>Checks a result against the public board and the reveal mode; computes the defender's ships afloat afterwards.</summary>
 	private RejectReason? CheckResult( TargetBoard board, ResolveCommand c, int afloatBefore, out int afloatAfter )
 	{
@@ -890,7 +1223,8 @@ public sealed class Match
 			: r.Outcome switch
 			{
 				ShotOutcome.Mine => board.SiteFits( c.Target, EmplacementKind.Mine ),
-				_ => r.Outcome != ShotOutcome.Destroyed,
+				ShotOutcome.Destroyed => board.SiteFits( c.Target, r.Emplacement ) && r.Emplacement == EmplacementKind.DecoyHulk,
+				_ => true,
 			};
 		if ( !fits )
 		{
@@ -926,13 +1260,7 @@ public sealed class Match
 				return RejectReason.InconsistentResult;
 			}
 
-			var stillAfloat = false;
-			foreach ( var d in board.RemainingShips )
-			{
-				stillAfloat |= d.Id == id;
-			}
-
-			if ( !stillAfloat )
+			if ( !board.MayHaveAfloat( id ) )
 			{
 				return RejectReason.InconsistentResult;
 			}
@@ -988,7 +1316,7 @@ public sealed class Match
 	{
 		foreach ( var s in board.Sites )
 		{
-			if ( s.Destroyed )
+			if ( s.Destroyed && s.Kind != EmplacementKind.DecoyHulk ) // scrap counts as a miss
 			{
 				return true;
 			}
@@ -1011,20 +1339,6 @@ public sealed class Match
 		return known is not { } before || (Quarters.LevelOf( before ) == Quarters.MaxLevel ? area == before : Quarters.Parent( area ) == before);
 	}
 
-	// What the opponent knows is enough: with orders on, every sinking is announced.
-	private bool IsShipSunk( int seat, OrderKind kind )
-	{
-		foreach ( var id in _boards[1 - seat].SunkClasses )
-		{
-			if ( id == FleetOrders.ClassOf( kind ) )
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
-
 	private int RequiredShots( int seat ) => Settings.Rules.ShotPolicy.ShotsFor( _afloat[seat] );
 
 	private void CountDown( int seat, OrderKind? except = null )
@@ -1040,7 +1354,9 @@ public sealed class Match
 
 	private void BeginTurn( int seat, TurnCause cause )
 	{
-		if ( CurrentSeat >= 0 )
+		// A coastal battery only opens a turn: nothing counts down for it.
+		var opened = _counterShots is not null && seat == CurrentSeat;
+		if ( CurrentSeat >= 0 && !opened )
 		{
 			_cooldownCut[CurrentSeat] = false;
 			_boards[CurrentSeat].CountDownReload();
@@ -1060,15 +1376,18 @@ public sealed class Match
 			}
 		}
 
+		_counterShots = _counterOwed && seat != CurrentSeat ? PickCounterTargets( seat, TurnNumber + 1 ) : null;
+		_counterOwed = false;
 		CurrentSeat = seat;
 		Step = BattleStep.AwaitingShot;
 		TurnNumber++;
 		_orderGiven = false;
 		_torpedoRunning = false;
+		_bracket = null;
 		_mineHit = false;
 		_pending.Clear();
 		_pendingIndex = 0;
-		_events.Add( new TurnStarted( seat, RequiredShots( seat ), TurnNumber, cause ) );
+		_events.Add( new TurnStarted( seat, ShotsRequired, TurnNumber, _counterShots is not null ? TurnCause.CounterShot : cause ) );
 	}
 
 	private void Finish( int winner, FinishReason reason )

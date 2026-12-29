@@ -98,7 +98,7 @@ public class OnlineCheatingTests
 		{
 			if ( from == 1 && m is Answer { Reveal: { } r } a )
 			{
-				var other = link.Guest.LocalFleet![(r.ShipIndex + 1) % link.Guest.LocalFleet.Count].ToCanonicalBytes();
+				var other = link.Guest.LocalFleet!.Ships.Select( s => s.ToCanonicalBytes() ).First( b => !b.SequenceEqual( r.PlacementBytes ) );
 				return a with { Reveal = r with { PlacementBytes = other } };
 			}
 
@@ -114,16 +114,18 @@ public class OnlineCheatingTests
 		foreach ( var variant in new[] { "salt", "index", "twice" } )
 		{
 			var count = 0;
+			var first = -1;
 			var link = Cheat( m =>
 			{
 				if ( m is Answer { Reveal: { } r } a )
 				{
 					count++;
+					first = count == 1 ? r.ShipIndex : first;
 					return variant switch
 					{
 						"salt" => a with { Reveal = r with { Salt = new Salt( new byte[16] ) } },
 						"index" => a with { Reveal = r with { ShipIndex = 99 } },
-						_ => count == 2 ? a with { Reveal = r with { ShipIndex = 0 } } : m, // reveals ship 0 again for another sunk ship
+						_ => count == 2 ? a with { Reveal = r with { ShipIndex = first } } : m, // reveals the first ship again for another sunk ship
 					};
 				}
 
@@ -137,6 +139,10 @@ public class OnlineCheatingTests
 	public void SunkRevealBeforeTheShipIsFullyHitIsCaught()
 	{
 		var done = false;
+		// The cheater knows its own salts; here they come from the final reveal of the same match played honestly.
+		var honest = new Link( RuleSetPresets.Classic(), "open_sea", "early", 3, 9 );
+		honest.RunToEnd();
+		var reveals = honest.Sent.Where( s => s.From == 1 ).Select( s => s.Message ).OfType<FinalReveal>().Single().Ships;
 		var link = new Link( RuleSetPresets.Classic(), "open_sea", "early", 3, 9 );
 		link.Filter = ( from, m ) =>
 		{
@@ -144,29 +150,14 @@ public class OnlineCheatingTests
 			if ( from == 1 && !done && m is Answer { Outcome: ShotOutcome.Hit } a )
 			{
 				done = true;
-				var idx = link.Guest.LocalFleet!.ShipIndexAt( a.Target );
-				return a with { Outcome = ShotOutcome.Sunk, Reveal = new SunkReveal( idx, link.Guest.LocalFleet[idx].ToCanonicalBytes(), RevealSalt( link, idx ) ) };
+				var ship = reveals.Single( r => ShipPlacement.TryFromCanonicalBytes( r.CanonicalBytes, out var p ) && p.Covers( a.Target ) );
+				return a with { Outcome = ShotOutcome.Sunk, Reveal = new SunkReveal( ship.Index, ship.CanonicalBytes, ship.Salt ) };
 			}
 
 			return m;
 		};
 		link.RunToEnd( stop: () => link.Host.Result is not null );
 		AssertCaught( link, OnlineEndReason.Cheating, "CellsNotAllHit" );
-	}
-
-	/// <summary>The cheater can read its own salts from the honest reveal of the same session; re-derive via a final reveal.</summary>
-	private static Salt RevealSalt( Link link, int index )
-	{
-		var reveals = FleetCommitment.Reveal( link.Guest.LocalFleet!, SaltsOf( link ) );
-		return reveals[index].Salt;
-	}
-
-	private static IReadOnlyList<Salt> SaltsOf( Link link )
-	{
-		// The salts are private to the session; the test regenerates them from the identical deterministic byte source.
-		var random = new DeterministicByteSource( 9, 2 );
-		FleetCommitment.Create( System.Text.Encoding.UTF8.GetBytes( "early" ), 1, link.Guest.LocalFleet!, random, out var salts );
-		return salts;
 	}
 
 	[TestMethod]

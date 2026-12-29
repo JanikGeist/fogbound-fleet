@@ -41,8 +41,10 @@ public sealed class BuntingEffect : VictoryEffect
 	private static Rig RigOf( string classId ) => classId switch
 	{
 		"battleship" => new( new Vector3[] { new( 2720, 0, 450 ), new( 110, 0, 1100 ), new( -722, 0, 835 ), new( -2640, 0, 425 ) }, 215 ),
+		"battlecruiser" => new( new Vector3[] { new( 2710, 0, 462 ), new( 360, 0, 1132 ), new( -984, 0, 797 ), new( -2640, 0, 415 ) }, 210 ),
 		"carrier" => new( new Vector3[] { new( 3520, -40, 420 ), new( 175, -492, 1150 ), new( -590, -440, 690 ), new( -3400, -330, 440 ) }, 225 ),
 		"cruiser" => new( new Vector3[] { new( 2020, 0, 375 ), new( 168, 0, 835 ), new( -998, 0, 650 ), new( -1960, 0, 320 ) }, 185 ),
+		"frigate" => new( new Vector3[] { new( 2030, 0, 366 ), new( 250, 0, 1112 ), new( -1975, 0, 268 ) }, 180 ),
 		"destroyer" => new( new Vector3[] { new( 1335, 0, 290 ), new( 156, 0, 820 ), new( -1310, 0, 250 ) }, 160 ),
 		"submarine" => new( new Vector3[] { new( 1980, 0, 125 ), new( 136, 5, 565 ), new( -190, 40, 385 ), new( -1840, 0, 90 ) }, 140 ),
 		_ => new( new Vector3[] { new( 2600, 0, 620 ), new( 0, 0, 1150 ), new( -2600, 0, 620 ) }, 240 ), // the buoys

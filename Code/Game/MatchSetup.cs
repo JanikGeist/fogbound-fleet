@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using Schiffe.Core.Ai;
+using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Rules;
 using Schiffe.Core.Util;
@@ -154,17 +155,74 @@ public sealed record MatchSetup
 	/// <summary>True for the guided match of <see cref="TutorialGuide"/>: a fixed enemy side, one lesson per turn, no progress. Build it with <see cref="TutorialGuide.Setup"/>.</summary>
 	public bool Tutorial { get; init; }
 
+	/// <summary>The ships the player starts placing with, class ids with commas (what they had last time); null for the standard fleet. Only read where ships can be chosen.</summary>
+	public string? Ships { get; init; }
+
 	/// <summary>The defaults: Classic, Open Sea, Normal.</summary>
 	public static MatchSetup Default { get; } = new();
 
-	/// <summary>Builds the Core settings. Throws with a readable message for unknown ids.</summary>
+	/// <summary>
+	/// Builds the Core settings. Throws with a readable message for unknown ids. Both sides choose their ships wherever the fleet has a place with a
+	/// choice (<see cref="RuleSet.ChooseShips"/>), but not in the tutorial.
+	/// </summary>
 	public ResolvedMatchSetup Resolve( IMatchContentSource? source = null )
 	{
 		source ??= PresetContentSource.Instance;
 		var rules = source.FindRuleSet( RuleSetId ) ?? throw new ArgumentException( $"unknown rule set '{RuleSetId}'" );
+		if ( !Tutorial )
+		{
+			rules.OfferChoice();
+		}
+
 		var map = source.FindMap( MapId ) ?? throw new ArgumentException( $"unknown map '{MapId}'" );
 		var core = new CoreSettings( rules, map, Seed, $"{RuleSetId}-{MapId}-{Seed}" );
 		return new ResolvedMatchSetup( this, core );
+	}
+}
+
+/// <summary>
+/// The ships the player chose last, for each rule set apart: in Fleet Orders they are a decision, elsewhere only a look, and not every rule set has the
+/// same fleet. One text to save: <c>fleet_orders=carrier,frigate;salvo=carrier,cruiser</c>.
+/// </summary>
+public static class SavedFleets
+{
+	// Before every rule set had a choice, the text was the fleet of Fleet Orders alone.
+	private static string[] Parts( string? saved ) => string.IsNullOrEmpty( saved ) ? Array.Empty<string>() : (saved.Contains( '=' ) ? saved : "fleet_orders=" + saved).Split( ';' );
+
+	/// <summary>The ships saved for a rule set, class ids with commas; empty if there are none. The rules check them (<see cref="RuleSet.FleetOf"/>).</summary>
+	public static string For( string? saved, string ruleSet )
+	{
+		foreach ( var part in Parts( saved ) )
+		{
+			if ( part.StartsWith( ruleSet + "=", StringComparison.Ordinal ) )
+			{
+				return part.Substring( ruleSet.Length + 1 );
+			}
+		}
+
+		return "";
+	}
+
+	/// <summary>The text with the ships of one rule set replaced.</summary>
+	public static string With( string? saved, string ruleSet, IEnumerable<ShipClassDef> ships )
+	{
+		var parts = new List<string>();
+		foreach ( var part in Parts( saved ) )
+		{
+			if ( part.Contains( '=' ) && !part.StartsWith( ruleSet + "=", StringComparison.Ordinal ) )
+			{
+				parts.Add( part );
+			}
+		}
+
+		var ids = new List<string>();
+		foreach ( var ship in ships )
+		{
+			ids.Add( ship.Id.Value );
+		}
+
+		parts.Add( $"{ruleSet}={string.Join( ',', ids )}" );
+		return string.Join( ';', parts );
 	}
 }
 

@@ -33,7 +33,7 @@ public sealed class LocalFleetKeeper : IFleetKeeper
 	}
 
 	/// <summary>The hidden fleet. Only the owner's side and the end-of-match reveal may use this.</summary>
-	public Fleet Fleet { get; }
+	public Fleet Fleet { get; private set; }
 
 	/// <inheritdoc />
 	public IReadOnlyList<Emplacement> Emplacements { get; }
@@ -49,6 +49,88 @@ public sealed class LocalFleetKeeper : IFleetKeeper
 
 	/// <summary>Number of hits ship <paramref name="index"/> has taken.</summary>
 	public int HitsOn( int index ) => _hitsPerShip[index];
+
+	/// <summary>The cells of ship <paramref name="index"/> that were hit.</summary>
+	public Coord[] HitCellsOf( int index )
+	{
+		var hit = new List<Coord>();
+		foreach ( var c in Fleet[index].Cells )
+		{
+			if ( _shot.Contains( c ) )
+			{
+				hit.Add( c );
+			}
+		}
+
+		return hit.ToArray();
+	}
+
+	/// <summary>An independent copy.</summary>
+	public LocalFleetKeeper Copy()
+	{
+		var copy = new LocalFleetKeeper( _shape, _rules, Fleet, Emplacements ) { ShipsAfloat = ShipsAfloat };
+		copy._shot.UnionWith( _shot );
+		Array.Copy( _hitsPerShip, copy._hitsPerShip, _hitsPerShip.Length );
+		return copy;
+	}
+
+	/// <summary>Follows a test tool the match accepted for this fleet's seat (<see cref="AdminCommand"/>).</summary>
+	public void Follow( AdminCommand command )
+	{
+		switch ( command.Action )
+		{
+			case AdminAction.Shell:
+				Answer( command.Cells![0] );
+				break;
+			case AdminAction.Repair:
+				var ship = Fleet.ShipIndexAt( command.Cells![0] );
+				ShipsAfloat += IsSunk( ship ) ? 1 : 0;
+				_hitsPerShip[ship] = 0;
+				_shot.ExceptWith( command.Cells );
+				break;
+			case AdminAction.ResetSide:
+				_shot.Clear();
+				Array.Clear( _hitsPerShip, 0, _hitsPerShip.Length );
+				ShipsAfloat = Fleet.Count;
+				break;
+		}
+	}
+
+	/// <summary>Test tool: moves a ship that was not hit yet to water nobody has shot at. False, and nothing changes, if it can't lie there.</summary>
+	public bool TryMove( int index, Coord origin, Orientation orientation )
+	{
+		if ( _hitsPerShip[index] > 0 )
+		{
+			return false;
+		}
+
+		var ships = new List<ShipPlacement>( Fleet.Ships );
+		ships[index] = new ShipPlacement( ships[index].ClassId, origin, orientation, ships[index].Length );
+		foreach ( var c in ships[index].Cells )
+		{
+			if ( _shot.Contains( c ) )
+			{
+				return false;
+			}
+
+			foreach ( var e in Emplacements )
+			{
+				if ( e.Cell == c )
+				{
+					return false;
+				}
+			}
+		}
+
+		var moved = new Fleet( ships );
+		if ( !PlacementValidator.ValidateFleet( _shape, _rules, moved ).IsValid )
+		{
+			return false;
+		}
+
+		Fleet = moved;
+		return true;
+	}
 
 	/// <inheritdoc />
 	public int StrengthOf( OrderKind order )

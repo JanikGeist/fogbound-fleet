@@ -2,6 +2,7 @@ using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
 using Schiffe.Core.Orders;
 using Schiffe.Core.Settings;
+using Schiffe.Game;
 
 namespace Schiffe.Presentation;
 
@@ -13,17 +14,29 @@ public sealed class OrderMarks : Component
 {
 	private const float StopHold = 3f;
 	private const float StopFade = 1f;
+
+	// The aimed sonar: seconds each ring shows, and rings' worth of time without one before the next ping.
+	private const float PingStep = 0.28f;
+	private const int PingPause = 2;
 	private static readonly Color GuideColour = new( 0.6f, 2.4f, 3f, 1f );
 	private static readonly Color Brass = new( 2.2f, 1.6f, 0.65f, 1f );
 
 	private readonly List<WaterMark> _aim = new();
 	private readonly List<WaterMark> _stop = new();
 	private readonly List<TextRenderer> _numbers = new();
+	private readonly List<WaterMark> _ping = new();
+	private IReadOnlyList<List<Coord>> _rings;
+	private Color _pingColour;
+	private Coord _pingAim;
+	private WaterMark _pingFrame;
+	private float _pingAge;
+	private int _pingRing = -1;
 	private TextRenderer _aimText;
 	private TextRenderer _stopText;
 	private WaterMark _scan;
 	private WaterMark _guide;
 	private TextRenderer _scanText;
+	private readonly List<WaterMark> _echo = new();
 	private int _scanLeft = -1;
 	private float _stopAge = -1f;
 	private object _shownAim;
@@ -33,9 +46,11 @@ public sealed class OrderMarks : Component
 
 	/// <summary>
 	/// Shows what <paramref name="order"/> would hit. <paramref name="cells"/> is the whole pattern, <paramref name="open"/> the part that is
-	/// not shot yet; an order without an open cell is drawn in the blocked colour. The same lists again cost nothing.
+	/// not shot yet; an order without an open cell is drawn in the blocked colour. A sonar that doesn't reach the whole map gets a frame
+	/// around its <paramref name="range"/>, and its <paramref name="rings"/> run outwards one after the other: each is what an answer of that
+	/// distance would mark. The <paramref name="reach"/> of a bracket gets chevrons away from the aim. The same lists again cost nothing.
 	/// </summary>
-	public void ShowAim( FleetOrder order, IReadOnlyList<Coord> cells, IReadOnlyList<Coord> open )
+	public void ShowAim( FleetOrder order, IReadOnlyList<Coord> cells, IReadOnlyList<Coord> open, int range = 0, IReadOnlyList<Coord> reach = null, IReadOnlyList<List<Coord>> rings = null )
 	{
 		if ( ReferenceEquals( _shownAim, cells ) )
 		{
@@ -78,6 +93,24 @@ public sealed class OrderMarks : Component
 
 				break;
 
+			case OrderKind.Bracket when cells.Count == 0:
+				Next().Show( MarkShape.Dashed, order.Aim.X, order.Aim.Y, color );
+				break;
+
+			case OrderKind.Bracket:
+				foreach ( var c in cells )
+				{
+					Next().Show( MarkShape.Cell, c.X, c.Y, color );
+				}
+
+				foreach ( var c in reach ?? System.Array.Empty<Coord>() )
+				{
+					var (dx, dy) = (c.X - order.Aim.X, c.Y - order.Aim.Y);
+					Next().Show( MarkShape.Chevrons, c.X, c.Y, color.WithAlpha( 0.55f ), dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3 );
+				}
+
+				break;
+
 			default:
 				foreach ( var c in cells )
 				{
@@ -87,6 +120,13 @@ public sealed class OrderMarks : Component
 				break;
 		}
 
+		if ( order.Kind == OrderKind.Sonar && open.Count > 0 && range < System.Math.Max( Zone.Columns, Zone.Rows ) - 1 )
+		{
+			var (fx, fy, fw, fh) = Around( order.Aim, range );
+			Next().Show( MarkShape.Frame, fx, fy, color, 0, fw, fh );
+		}
+
+		ShowRings( order.Aim, rings, color );
 		if ( order.Kind is OrderKind.AirStrike or OrderKind.Torpedo )
 		{
 			var (column, row) = EdgePoint( order, 1.7f );
@@ -101,6 +141,67 @@ public sealed class OrderMarks : Component
 		Text( ref _aimText, "Order aim text", text, textAt, 6f, new Color( 2.6f, 2.4f, 1.8f ) );
 	}
 
+	// The rings that run outwards from an aimed ping (OnUpdate).
+	private void ShowRings( Coord aim, IReadOnlyList<List<Coord>> rings, Color color )
+	{
+		if ( rings is null || _rings is null )
+		{
+			_pingAge = 0f; // moving the aim lets the ping run on: it would never get far otherwise
+		}
+
+		_rings = rings;
+		_pingAim = aim;
+		_pingColour = color;
+		_pingRing = -1;
+		RunPing();
+	}
+
+	private void RunPing()
+	{
+		var count = _rings?.Count ?? 0;
+		var ring = count == 0 || SettingsStore.Current.ReduceMotion ? count : (int)(_pingAge / PingStep) % (count + PingPause);
+		if ( ring == _pingRing )
+		{
+			return;
+		}
+
+		_pingRing = ring;
+		ShowArea( _ping, "Ping", ring < count ? _rings[ring] : System.Array.Empty<Coord>(), _pingColour );
+		if ( ring >= count )
+		{
+			_pingFrame?.Hide();
+			return;
+		}
+
+		// The frame keeps the ring in one piece where shot cells and land are missing from it.
+		var (x, y, w, h) = Around( _pingAim, ring + 1 );
+		_pingFrame ??= WaterMark.Create( Zone, "Ping frame" );
+		_pingFrame.Show( MarkShape.Frame, x, y, _pingColour, 0, w, h );
+	}
+
+	// One outlined area of any shape.
+	private void ShowArea( List<WaterMark> marks, string name, IReadOnlyList<Coord> cells, Color color )
+	{
+		for ( var i = 0; i < System.Math.Max( cells.Count, marks.Count ); i++ )
+		{
+			if ( i >= cells.Count )
+			{
+				marks[i].Hide();
+				continue;
+			}
+
+			if ( i == marks.Count )
+			{
+				marks.Add( WaterMark.Create( Zone, $"{name} {i}" ) );
+			}
+
+			var c = cells[i];
+			var sides = (Has( 0, -1 ) ? 0 : 1) | (Has( -1, 0 ) ? 0 : 2) | (Has( 0, 1 ) ? 0 : 4) | (Has( 1, 0 ) ? 0 : 8);
+			marks[i].Show( MarkShape.Area, c.X, c.Y, color, sides );
+			bool Has( int x, int y ) => cells.Contains( c.Offset( x, y ) );
+		}
+	}
+
 	/// <summary>Takes the aiming marks away.</summary>
 	public void HideAim()
 	{
@@ -111,6 +212,7 @@ public sealed class OrderMarks : Component
 
 		_shownAim = null;
 		_aim.ForEach( m => m.Hide() );
+		ShowRings( default, null, default );
 		Text( ref _aimText, "", null, default, 1f, default );
 	}
 
@@ -171,6 +273,15 @@ public sealed class OrderMarks : Component
 		Text( ref _scanText, "Scan count", left.ToString(), WaterMark.At( Zone, cx, cy ), 13f, Brass );
 	}
 
+	/// <summary>
+	/// The answer to a ping: the cells of which at least one holds a ship, as one outlined area (none if nothing was heard; the message says how
+	/// far it is). Null takes it away.
+	/// </summary>
+	public void ShowEcho( SonarEcho echo )
+	{
+		ShowArea( _echo, "Echo", echo?.Ring ?? System.Array.Empty<Coord>(), Brass );
+	}
+
 	/// <summary>A breathing frame around the cells the tutorial asks for, in the colour of its card. Call it every frame; null or empty hides it.</summary>
 	public void ShowGuide( IReadOnlyList<Coord> cells )
 	{
@@ -199,6 +310,12 @@ public sealed class OrderMarks : Component
 
 	protected override void OnUpdate()
 	{
+		if ( _rings is { Count: > 0 } )
+		{
+			_pingAge += Time.Delta;
+			RunPing();
+		}
+
 		if ( _stopAge < 0f )
 		{
 			return;
@@ -228,7 +345,15 @@ public sealed class OrderMarks : Component
 	// The marks lie under the sea fog, which takes most of their light: brighter than white where it is thin, readable where it is thick.
 	private static Color Bright( Color c ) => new( c.r * 2.4f, c.g * 2.4f, c.b * 2.4f, 1f );
 
-	private static (float X, float Y, int W, int H) Bounds( IReadOnlyList<Coord> cells )
+	// The part of the grid within a distance of a cell.
+	private (float X, float Y, int W, int H) Around( Coord c, int range )
+	{
+		int x0 = System.Math.Max( 0, c.X - range ), x1 = System.Math.Min( Zone.Columns - 1, c.X + range );
+		int y0 = System.Math.Max( 0, c.Y - range ), y1 = System.Math.Min( Zone.Rows - 1, c.Y + range );
+		return ((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, x1 - x0 + 1, y1 - y0 + 1);
+	}
+
+	internal static (float X, float Y, int W, int H) Bounds( IReadOnlyList<Coord> cells )
 	{
 		int x0 = cells.Min( c => c.X ), x1 = cells.Max( c => c.X ), y0 = cells.Min( c => c.Y ), y1 = cells.Max( c => c.Y );
 		return ((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, x1 - x0 + 1, y1 - y0 + 1);

@@ -44,6 +44,7 @@ public sealed class ShotSequence
 	private float _flight;
 	private Projectile _shell;
 	private bool _applied;
+	private EmplacementView _battery;
 	private ShipView _sinking;
 	private int _nextSinkEvent;
 	private IReadOnlyList<SinkEvent> _sinkEvents = System.Array.Empty<SinkEvent>();
@@ -78,6 +79,9 @@ public sealed class ShotSequence
 	/// <summary>The gun to use instead of the view's own choice (a broadside comes from one ship).</summary>
 	public BattlefieldView.ShotLaunch? Gun { get; set; }
 
+	/// <summary>True for a shot of a coastal battery: it comes from the battery, not from a ship. The turret starts to turn for it after <see cref="Delay"/>.</summary>
+	public bool FromBattery { get; set; }
+
 	/// <summary>True for a cell a torpedo only passes: marked, but without a splash and its sound.</summary>
 	public bool Silent { get; set; }
 
@@ -105,6 +109,14 @@ public sealed class ShotSequence
 			switch ( _beat )
 			{
 				case Beat.Waiting:
+					if ( FromBattery && _t >= Delay && _battery is null && _mode != CinematicsMode.Off && _view.BatteryOf( Shot.Attacker ) is { } battery )
+					{
+						_battery = battery;
+						_battery.AimAt( _view.TargetPoint( Shot.Defender, Shot.Target ) );
+						BattleAudio.Current?.OrderCue( SoundIds.BatteryTraverse, _battery.WorldPosition, Role, ShotBeat.Miss );
+						Delay += ShotTiming.BatteryAim( _mode );
+					}
+
 					if ( _t < Delay )
 					{
 						return false;
@@ -118,17 +130,22 @@ public sealed class ShotSequence
 						break;
 					}
 
-					_launch = Gun ?? _view.Launch( Shot.Attacker, _volleyIndex );
+					var fromShore = _battery.IsValid();
+					_launch = fromShore ? new BattlefieldView.ShotLaunch( _battery.FireGun( _to ), null, true ) : Gun ?? _view.Launch( Shot.Attacker, _volleyIndex );
 					_from = _launch.Point;
 					_flight = ShotTiming.Flight( _mode, Vector3.DistanceBetween( _from, _to ) );
 					if ( _launch.Visible && _mode != CinematicsMode.Off )
 					{
 						// Our own ship fires: flash, smoke and recoil. An enemy shell has no visible gun: it comes out of the fog.
-						_view.Fx.Muzzle( _from, _to - _from, ShotTiming.Fire( _mode ) + 0.15f, ShotMix.GunFor( _launch.Ship is { } shooter ? ShipModels.ClassOf( shooter.Placement.ClassId.Value, shooter.Placement.Length ) : null ) );
+						_view.Fx.Muzzle( _from, _to - _from, ShotTiming.Fire( _mode ) + 0.15f, fromShore ? GunSize.Large : ShotMix.GunFor( _launch.Ship is { } shooter ? ShipModels.ClassOf( shooter.Placement.ClassId.Value, shooter.Placement.Length ) : null ) );
 						_launch.Ship?.Float.Kick( 0.6f );
+						if ( fromShore && Role == ShotRole.Incoming )
+						{
+							_view.FogFlash( _from, 0.7f, 3.2f );
+						}
 					}
 
-					BattleAudio.Current?.Fire( _from, _mode, Role, _launch.Ship is { } gunShip ? ShipModels.ClassOf( gunShip.Placement.ClassId.Value, gunShip.Placement.Length ) : null, OfOrder );
+					BattleAudio.Current?.Fire( _from, _mode, Role, _launch.Ship is { } gunShip ? ShipModels.ClassOf( gunShip.Placement.ClassId.Value, gunShip.Placement.Length ) : null, OfOrder, fromShore );
 					_beat = Beat.Fire;
 					break;
 
@@ -200,7 +217,7 @@ public sealed class ShotSequence
 		}
 
 		Impacted();
-		BattleAudio.Current?.Result( _to, Shot.Result.Outcome, _mode, Role, Revealed?.ClassId, _view.IsLandAt( _to ), Shot.Result.Emplacement, OfOrder );
+		BattleAudio.Current?.Result( _to, Shot.Result.Outcome, _mode, Role, Revealed?.ClassId, _view.IsLandAt( _to ), OfOrder );
 		if ( _mode == CinematicsMode.Off )
 		{
 			return;
@@ -218,16 +235,16 @@ public sealed class ShotSequence
 			case ShotOutcome.Mine:
 				_view.Fx.MineBlast( _to );
 				break;
+			case ShotOutcome.Destroyed when !_view.IsLandAt( _to ): // a decoy hulk
+				_view.Fx.WaterColumn( _to );
+				_view.Fx.Explosion( _to, 0.6f );
+				_view.Fx.Splinters( _to );
+				break;
 			case ShotOutcome.Destroyed:
 				var stand = _view.StandOf( Shot.Defender, Shot.Target );
-				var real = Shot.Result.Emplacement != EmplacementKind.Dummy; // canvas and laths have nothing to blow up
-				_view.Fx.Explosion( stand, real ? 1f : 0.35f );
-				_view.Fx.GroundBurst( stand, _view.IceLand, real ? 1.3f : 1f );
-				if ( real )
-				{
-					_view.Fx.Smoulder( stand );
-				}
-
+				_view.Fx.Explosion( stand, 1f );
+				_view.Fx.GroundBurst( stand, _view.IceLand, 1.3f );
+				_view.Fx.Smoulder( stand );
 				break;
 			default:
 				_view.Fx.Explosion( _to );
@@ -360,7 +377,8 @@ public sealed class VolleyStep : IPresentationStep
 	{
 		_shots = shots;
 		var sinks = shots.Any( s => s.Sinks );
-		Timeout = (sinks ? ShotTiming.SinkingTimeout : ShotTiming.Timeout) + (stagger * MathF.Max( 0, shots.Count - 1 ));
+		Timeout = (sinks ? ShotTiming.SinkingTimeout : ShotTiming.Timeout) + (stagger * MathF.Max( 0, shots.Count - 1 ))
+			+ (shots.Count( s => s.FromBattery ) * ShotTiming.BatteryPace( CinematicsMode.Full ));
 	}
 
 	/// <summary>The shots of the volley.</summary>

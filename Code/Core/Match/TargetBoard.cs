@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Orders;
@@ -39,6 +40,9 @@ public sealed class TargetBoard
 	private readonly Dictionary<CellState, int> _counts = new();
 	private readonly List<SpottedArea> _spotted = new();
 	private readonly Dictionary<ShipClassId, int> _quarters = new();
+	private readonly HashSet<ShipClassId> _seen = new();
+	private readonly List<SonarEcho> _echoes = new();
+	private readonly HashSet<Coord> _silent = new();
 	private readonly HashSet<Coord> _shelledLand = new();
 	private readonly List<EmplacementSite> _sites = new();
 
@@ -86,6 +90,9 @@ public sealed class TargetBoard
 		}
 
 		_spotted.AddRange( other._spotted );
+		_echoes.AddRange( other._echoes );
+		_silent.UnionWith( other._silent );
+		_seen.UnionWith( other._seen );
 		foreach ( var kv in other._quarters )
 		{
 			_quarters[kv.Key] = kv.Value;
@@ -118,6 +125,23 @@ public sealed class TargetBoard
 	/// <summary>True if a shot can go there: open water (<see cref="CanTarget"/>), or with emplacements also land that was not shelled yet.</summary>
 	public bool CanShell( Coord c ) => CanTarget( c ) || (HasEmplacements && Shape.IsLand( c ) && !_shelledLand.Contains( c ));
 
+	/// <summary>True if there may be a decoy hulk nobody has found: then the count of a scan can be one too high.</summary>
+	public bool HulkPossible
+	{
+		get
+		{
+			foreach ( var s in _sites )
+			{
+				if ( s.Kind == EmplacementKind.DecoyHulk )
+				{
+					return false;
+				}
+			}
+
+			return HasEmplacements && _sites.Count < Emplacements.PerSide;
+		}
+	}
+
 	/// <summary>What the shooter knows about the emplacements there, in the order they were found.</summary>
 	public IReadOnlyList<EmplacementSite> Sites => _sites;
 
@@ -130,17 +154,15 @@ public sealed class TargetBoard
 	/// </summary>
 	public bool SiteFits( Coord c, EmplacementKind? kind )
 	{
-		if ( !HasEmplacements || !CanShell( c ) || !Emplacements.FitsTerrain( Shape, kind ?? EmplacementKind.Dummy, c ) || (kind is { } k && !Emplacements.IsKnown( k )) )
+		if ( !HasEmplacements || !CanShell( c ) || (kind is { } k ? !Emplacements.IsKnown( k ) || !Emplacements.FitsTerrain( Shape, k, c ) : !Shape.IsLand( c )) )
 		{
 			return false;
 		}
 
 		var islands = Emplacements.Islands( Shape );
 		var known = false;
-		var chosen = kind is null or EmplacementKind.Dummy ? 0 : 1;
 		foreach ( var s in _sites )
 		{
-			chosen += s.Cell != c && s.Kind is not null and not EmplacementKind.Dummy ? 1 : 0;
 			if ( s.Cell == c )
 			{
 				known = true;
@@ -149,13 +171,13 @@ public sealed class TargetBoard
 					return false;
 				}
 			}
-			else if ( (kind is not null && s.Kind == kind) || islands[Shape.IndexOf( s.Cell )] == islands[Shape.IndexOf( c )] )
+			else if ( (kind is not null && s.Kind == kind) || Emplacements.SameIsland( Shape, islands, s.Cell, c ) )
 			{
 				return false;
 			}
 		}
 
-		return chosen <= Emplacements.PerSide && (known || _sites.Count < Emplacements.Total);
+		return known || _sites.Count < Emplacements.PerSide;
 	}
 
 	/// <summary>Records what a scan or an acting emplacement gave away. A kind once known stays known.</summary>
@@ -198,13 +220,20 @@ public sealed class TargetBoard
 
 	/// <summary>
 	/// Ship classes (one entry per ship) that are not known to be sunk. With <c>RevealOnSunk.Nothing</c> that is
-	/// always the full fleet, since nothing is revealed.
+	/// always the full fleet, since nothing is revealed. When players choose their ships, one whose class is still a secret is an
+	/// <see cref="UnknownClass"/> of its length.
 	/// </summary>
 	public IReadOnlyList<ShipClassDef> RemainingShips
 	{
 		get
 		{
 			var remaining = Rules.ExpandFleet();
+			if ( Rules.ChooseShips )
+			{
+				HideClasses( remaining );
+				return remaining;
+			}
+
 			foreach ( var id in _sunkClasses )
 			{
 				var i = remaining.FindIndex( d => d.Id == id );
@@ -218,6 +247,57 @@ public sealed class TargetBoard
 		}
 	}
 
+	/// <summary>Stands for the class of a chosen ship nobody has seen yet.</summary>
+	public static ShipClassId UnknownClass => new( "unknown" );
+
+	// The lengths are known from the start: take the sunk ones off, name the ones that gave an order and leave the rest open.
+	private void HideClasses( List<ShipClassDef> ships )
+	{
+		foreach ( var id in _sunkClasses )
+		{
+			var length = Rules.FindClass( id )?.Length ?? 0;
+			var i = ships.FindIndex( d => d.Length == length );
+			if ( i >= 0 )
+			{
+				ships.RemoveAt( i );
+			}
+		}
+
+		for ( var i = 0; i < ships.Count; i++ )
+		{
+			ships[i] = new ShipClassDef( UnknownClass, ships[i].Length );
+		}
+
+		foreach ( var id in _seen )
+		{
+			if ( !_sunkClasses.Contains( id ) && Rules.FindClass( id ) is { } def && ships.FindIndex( d => d.Length == def.Length && d.Id == UnknownClass ) is var i and >= 0 )
+			{
+				ships[i] = def;
+			}
+		}
+	}
+
+	/// <summary>Records that a ship of this class gave an order, so it is part of the fleet.</summary>
+	public void RevealShip( ShipClassId ship ) => _seen.Add( ship );
+
+	/// <summary>True if a ship of this class can still be afloat there, as far as the shooter knows.</summary>
+	public bool MayHaveAfloat( ShipClassId ship )
+	{
+		var remaining = RemainingShips;
+		if ( !Rules.ChooseShips )
+		{
+			return remaining.Any( d => d.Id == ship );
+		}
+
+		if ( Rules.FindClass( ship ) is not { } def )
+		{
+			return false;
+		}
+
+		return remaining.Any( d => d.Id == ship )
+			|| (remaining.Any( d => d.Id == UnknownClass && d.Length == def.Length ) && _sunkClasses.FindAll( id => id == ship ).Count < Rules.MostOfOneClass( def.Length ));
+	}
+
 	/// <summary>True once every ship of the fleet is known to be sunk.</summary>
 	public bool AllKnownSunk => Rules.ShipCount > 0 && _sunkClasses.Count >= Rules.ShipCount;
 
@@ -227,7 +307,47 @@ public sealed class TargetBoard
 	/// <summary>Records a scan.</summary>
 	public void AddSpotted( SpottedArea area ) => _spotted.Add( area );
 
-	/// <summary>Ship cells of a scanned area that are not hit yet, and how many of its cells are still unshot.</summary>
+	/// <summary>Answers of a frigate's sonar, oldest first.</summary>
+	public IReadOnlyList<SonarEcho> Echoes => _echoes;
+
+	/// <summary>True if a spotter plane or a sonar has reported: <see cref="SpottedAt"/> may know something.</summary>
+	public bool IsScouted => _spotted.Count + _echoes.Count > 0;
+
+	/// <summary>Records the answer to a ping of the given <paramref name="range"/>; null when it heard nothing. Everything nearer than the answer is empty.</summary>
+	public SonarEcho AddEcho( Coord ping, int? distance, int range )
+	{
+		for ( var d = 0; d < (distance ?? range + 1); d++ )
+		{
+			_silent.UnionWith( Sonar.Ring( this, ping, d ) );
+		}
+
+		var echo = new SonarEcho( ping, distance, distance is { } heard ? Sonar.Ring( this, ping, heard ).ToArray() : Array.Empty<Coord>() );
+		_echoes.Add( echo );
+		return echo;
+	}
+
+	/// <summary>The cells one of which must hold the ship an echo came from; empty once a ship was hit there (or a hulk found), so the echo is explained.</summary>
+	public List<Coord> OpenIn( SonarEcho echo )
+	{
+		var open = new List<Coord>();
+		foreach ( var c in echo.Ring )
+		{
+			switch ( StateAt( c ) )
+			{
+				case CellState.Unknown when !_silent.Contains( c ):
+					open.Add( c );
+					break;
+				case CellState.Hit:
+				case CellState.Sunk:
+				case CellState.Miss when SiteAt( c ) is { Kind: EmplacementKind.DecoyHulk }:
+					return new List<Coord>();
+			}
+		}
+
+		return open;
+	}
+
+	/// <summary>Ship cells of a scanned area that are not hit yet (a hulk that was found is taken off), and how many of its cells are still unshot.</summary>
 	public (int Ships, int Unshot) LeftIn( SpottedArea area )
 	{
 		var ships = area.Count;
@@ -243,18 +363,34 @@ public sealed class TargetBoard
 				case CellState.Sunk:
 					ships--;
 					break;
+				case CellState.Miss when SiteAt( c ) is { Kind: EmplacementKind.DecoyHulk }:
+					ships--;
+					break;
 			}
 		}
 
 		return (Math.Max( 0, ships ), unshot);
 	}
 
-	/// <summary>What the scans prove about an unshot cell. <see cref="SpottedState.Unknown"/> for every other cell.</summary>
+	/// <summary>What the scans and pings prove about an unshot cell. <see cref="SpottedState.Unknown"/> for every other cell.</summary>
 	public SpottedState SpottedAt( Coord c )
 	{
-		if ( _spotted.Count == 0 || !CanTarget( c ) )
+		if ( !IsScouted || !CanTarget( c ) )
 		{
 			return SpottedState.Unknown;
+		}
+
+		if ( _silent.Contains( c ) )
+		{
+			return SpottedState.Empty;
+		}
+
+		foreach ( var echo in _echoes )
+		{
+			if ( !HulkPossible && Array.IndexOf( echo.Ring, c ) >= 0 && OpenIn( echo ).Count == 1 )
+			{
+				return SpottedState.Ship;
+			}
 		}
 
 		foreach ( var area in _spotted )
@@ -270,7 +406,7 @@ public sealed class TargetBoard
 				return SpottedState.Empty;
 			}
 
-			if ( ships >= unshot )
+			if ( ships >= unshot && !HulkPossible )
 			{
 				return SpottedState.Ship;
 			}
@@ -286,7 +422,7 @@ public sealed class TargetBoard
 	public int? QuarterOf( ShipClassId ship ) => _quarters.TryGetValue( ship, out var q ) && !_sunkClasses.Contains( ship ) ? q : null;
 
 	/// <summary>
-	/// Records the answer to a shot. A miss or a mine marks the cell <see cref="CellState.Miss"/>, a hit <see cref="CellState.Hit"/>.
+	/// Records the answer to a shot. A miss, a mine or a decoy hulk marks the cell <see cref="CellState.Miss"/>, a hit <see cref="CellState.Hit"/>.
 	/// A sunk result with a revealed placement turns all its cells into <see cref="CellState.Sunk"/>; a sunk result with
 	/// only the class keeps the cell as <see cref="CellState.Hit"/> (the shooter doesn't know which hits belong to the
 	/// ship) and counts the class as sunk.
@@ -320,6 +456,10 @@ public sealed class TargetBoard
 			case ShotOutcome.Mine:
 				Set( c, CellState.Miss );
 				_sites.Add( new EmplacementSite( c, EmplacementKind.Mine, true, 0 ) );
+				break;
+			case ShotOutcome.Destroyed:
+				Set( c, CellState.Miss );
+				_sites.Add( new EmplacementSite( c, result.Emplacement, true, 0 ) );
 				break;
 			case ShotOutcome.Hit:
 				Set( c, CellState.Hit );
@@ -357,6 +497,32 @@ public sealed class TargetBoard
 
 		_sunkClasses.Add( placement.ClassId );
 	}
+
+	/// <summary>A test tool made a ship whole again: its hit cells are unshot, and with <paramref name="sunk"/> the class is no longer known to be sunk.</summary>
+	public void Repair( IReadOnlyList<Coord> cells, ShipClassId? sunk )
+	{
+		foreach ( var c in cells )
+		{
+			Set( c, CellState.Unknown );
+		}
+
+		if ( sunk is { } id )
+		{
+			_sunkClasses.Remove( id );
+		}
+	}
+
+	/// <summary>A test tool loaded every emplacement again.</summary>
+	public void ReadySites()
+	{
+		for ( var i = 0; i < _sites.Count; i++ )
+		{
+			_sites[i] = _sites[i] with { Reload = 0 };
+		}
+	}
+
+	/// <summary>A test tool moved a ship: the area it gave away is no longer true.</summary>
+	public void ForgetQuarter( ShipClassId ship ) => _quarters.Remove( ship );
 
 	/// <summary>Returns an independent copy (for AI look-ahead).</summary>
 	public TargetBoard Clone() => new( this );

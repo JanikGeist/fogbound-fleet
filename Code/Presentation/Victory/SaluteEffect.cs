@@ -42,6 +42,8 @@ public sealed class SaluteEffect : VictoryEffect
 		return (id switch
 		{
 			"battleship" => fore.Take( 1 ).Append( new Gun( new Vector3( -2700, 0, 342 ), -1f ) ).Concat( fore.Skip( 1 ) ),
+			"battlecruiser" => fore.Take( 1 ).Append( new Gun( new Vector3( -2374, 0, 322 ), -1f ) ).Concat( fore.Skip( 1 ) ),
+			"frigate" => fore.Append( new Gun( new Vector3( -1252, 0, 298 ), -1f ) ),
 			"cruiser" => fore.Take( 1 ).Append( new Gun( new Vector3( -1800, 0, 255 ), -1f ) ).Concat( fore.Skip( 1 ) ),
 			_ => fore,
 		}).ToArray();

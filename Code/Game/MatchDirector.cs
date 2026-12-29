@@ -91,6 +91,12 @@ public sealed partial class MatchDirector : Component
 	/// <summary>True on the player's turn (even while the previous volley is still shown).</summary>
 	public bool IsPlayerTurn => Phase == MatchPhase.Battle && CurrentSeat == MatchSession.HumanSeat && !(Online?.IsVerifying ?? false);
 
+	/// <summary>The seat whose coastal battery fires on screen right now, or null. That is nobody's turn to look at.</summary>
+	public int? BatteryFiring => _batteryShown ? _batterySeat : null;
+
+	/// <summary>The banner's turn: <see cref="IsPlayerTurn"/>, but a broadside that a battery answers stays the turn of the side that gave it.</summary>
+	public bool ShowsPlayerTurn => _batterySeat is { } seat && !_batteryShown ? seat != MatchSession.HumanSeat : IsPlayerTurn;
+
 	/// <summary>True when the player may pick a target now.</summary>
 	public bool IsInputUnlocked => Session?.IsInputUnlocked ?? false;
 
@@ -172,7 +178,7 @@ public sealed partial class MatchDirector : Component
 	// ------------------------------------------------------------------ match control
 
 	/// <summary>Starts a new match vs AI (replaces a running one).</summary>
-	public void StartMatch( MatchSetup settings ) => BeginSession( new MatchSession( settings.Resolve( ContentSource ) ), settings );
+	public void StartMatch( MatchSetup settings ) => BeginSession( new MatchSession( (settings with { Ships = SavedFleets.For( Loadout.Ships, settings.RuleSetId ) }).Resolve( ContentSource ) ), settings );
 
 	/// <summary>
 	/// Starts an online match with a session the <see cref="OnlineCoordinator"/> built (host: once the guest is there; guest: when
@@ -201,6 +207,7 @@ public sealed partial class MatchDirector : Component
 		}
 
 		_volley.Clear();
+		ResetTools();
 		_finalShown = false;
 		_ownFleetShown = false;
 		_stats = null;
@@ -308,7 +315,23 @@ public sealed partial class MatchDirector : Component
 	}
 
 	/// <summary>Locks the fleet and starts the battle. False if the fleet is incomplete or illegal.</summary>
-	public bool Ready() => Session?.Ready() ?? false;
+	public bool Ready()
+	{
+		if ( Session?.Ready() != true )
+		{
+			return false;
+		}
+
+		if ( Session.Rules.ChooseShips && !IsAutomated )
+		{
+			Loadout.Ships = SavedFleets.With( Loadout.Ships, Settings.RuleSetId, Session.Placement.Classes );
+		}
+
+		return true;
+	}
+
+	/// <summary>Online: takes Ready back while the opponent is still placing.</summary>
+	public bool Unready() => Online?.Unready() ?? false;
 
 	// ------------------------------------------------------------------ battle API
 
@@ -438,6 +461,7 @@ public sealed partial class MatchDirector : Component
 	{
 		TryAutoStart();
 		AnchorLedger.Tick();
+		PlayersOnline.Tick( IsOnline ? "online" : "vs AI" );
 		if ( Session is null && !IsOnline )
 		{
 			return;
@@ -470,7 +494,11 @@ public sealed partial class MatchDirector : Component
 		}
 
 		ReportForTests();
-		if ( Online is { LocalReady: true } && !_ownFleetShown && Phase == MatchPhase.Placement )
+		if ( Online is { LocalReady: false } )
+		{
+			_ownFleetShown = false; // also after taking Ready back
+		}
+		else if ( Online is not null && !_ownFleetShown && Phase == MatchPhase.Placement )
 		{
 			_ownFleetShown = true;
 			Battlefield.ShowOwnFleet( Session.OwnShips );
@@ -514,7 +542,7 @@ public sealed partial class MatchDirector : Component
 			}
 
 			Log.Info( $"Match finished: winner seat {Winner} ({Session.Reason}) after {Session.Turns} turns" );
-			Progress = Tutorial is not null ? null : ProgressStore.ReportMatch( Session, automated, RealTime.Now - _sessionStarted );
+			Progress = Tutorial is not null || Session.ToolsUsed ? null : ProgressStore.ReportMatch( Session, automated || AnchorLedger.IsTest, RealTime.Now - _sessionStarted );
 		}
 
 		_smoke?.Update();
@@ -575,7 +603,7 @@ public sealed partial class MatchDirector : Component
 	private void Feed_OnShotPresented( ShotResolved shot )
 	{
 		Feed?.Add( shot );
-		if ( shot.Result.Outcome == ShotOutcome.Mine )
+		if ( shot.Result.Outcome == ShotOutcome.Mine && !_batteryShown ) // a battery's shot costs nobody time
 		{
 			_mined = shot.Attacker;
 			_minedAge = 0f;
@@ -590,6 +618,9 @@ public sealed partial class MatchDirector : Component
 		_ordersDirty = true;
 		switch ( e )
 		{
+			case AdminActed a:
+				Presentation.Enqueue( new CueStep( () => PresentTool( a.Command ) ) );
+				break;
 			case OrderGiven o:
 				_order = o;
 				break;
@@ -602,9 +633,12 @@ public sealed partial class MatchDirector : Component
 			case ScanResolved s:
 				PresentScan( s );
 				break;
+			case SonarResolved s:
+				PresentSonar( s );
+				break;
 			case ShotResolved r:
 				_volley.Add( new ShotSequence( Battlefield, r, null, Cinematics, _volley.Count,
-					_volley.Count * 0.3f * ShotTiming.Scale( Cinematics ) ) );
+					_volley.Count * (_batteryShot ? ShotTiming.BatteryPace( Cinematics ) : 0.3f * ShotTiming.Scale( Cinematics )) ) { FromBattery = _batteryShot } );
 				break;
 			case ShipSunk { Placement: { } p } s:
 				var last = _volley.LastOrDefault( v => v.Shot.Defender == s.Defender && p.Covers( v.Shot.Target ) );
@@ -617,11 +651,26 @@ public sealed partial class MatchDirector : Component
 			case TurnStarted t:
 				FlushVolley( turnOver: true );
 				_orderThisTurn = false;
+				if ( _batteryShot )
+				{
+					Presentation.Enqueue( new CueStep( () => (_batterySeat, _batteryShown) = (null, false) ) );
+				}
+
+				_batteryShot = t.Cause == TurnCause.CounterShot;
+				if ( _batteryShot )
+				{
+					_batterySeat = t.Seat;
+					Presentation.Enqueue( new CueStep( () => _batteryShown = true ) ); // once the broadside has been shown
+				}
 
 				// A scout stays over its area for a whole turn: until its side has the turn again (an extra shot is still the same one).
 				if ( t.Cause != TurnCause.ExtraShot )
 				{
-					Presentation.Enqueue( new CueStep( () => Battlefield.RecallScout( t.Seat ) ) );
+					Presentation.Enqueue( new CueStep( () =>
+					{
+						Battlefield.RecallScout( t.Seat );
+						Battlefield.PassEchoes( t.Seat );
+					} ) );
 				}
 
 				// The coin decided who starts; show it before the first shot. The tutorial has no toss.
@@ -631,7 +680,7 @@ public sealed partial class MatchDirector : Component
 				}
 
 				// The radio call when the turn comes back to the player, after the shots of the last turn have been shown.
-				if ( t.Seat == MatchSession.HumanSeat && t.TurnNumber > 1 )
+				if ( t.Seat == MatchSession.HumanSeat && t.TurnNumber > 1 && !_batteryShot )
 				{
 					Presentation.Enqueue( new CueStep( () => RadioCallouts.Current?.Say( CalloutKind.YourTurn, ShotRole.Outgoing ) ) );
 				}
@@ -643,6 +692,8 @@ public sealed partial class MatchDirector : Component
 				{
 					Battlefield.RecallScout( MatchSession.HumanSeat );
 					Battlefield.RecallScout( MatchSession.AiSeat );
+					Battlefield.ClearEcho( MatchSession.HumanSeat );
+					Battlefield.ClearEcho( MatchSession.AiSeat );
 				} ) );
 				break;
 			case PhaseChanged { To: MatchPhase.Battle }:
@@ -694,6 +745,11 @@ public sealed partial class MatchDirector : Component
 
 		HoveredCell = null;
 		HoveredTargetable = false;
+		if ( HandleTool() )
+		{
+			return;
+		}
+
 		if ( IsPlayerTurn && Session.Human is not null && CameraRig?.Camera is { } cam )
 		{
 			var mouse = PointerInput.Position;
@@ -776,7 +832,7 @@ public sealed partial class MatchDirector : Component
 		}
 
 		Battlefield.SetPicks( RapidMarks.Count > 0 ? RapidMarks : Picks );
-		Battlefield.SetOrderNumbers( RapidMarks );
+		Battlefield.SetOrderNumbers( NumberedCells );
 		Battlefield.SetGuide( IsInputUnlocked ? Tutorial?.Marks : null );
 	}
 
@@ -859,6 +915,10 @@ public sealed partial class MatchDirector : Component
 			MatchPhase.Finished => CameraPreset.Overview,
 			_ => CameraPreset.OwnZone,
 		};
+		if ( Tool != AdminTool.None )
+		{
+			CameraRig.Preset = CameraPreset.Overview; // a tool works on both sides
+		}
 	}
 
 	private void DrawDebugHud()

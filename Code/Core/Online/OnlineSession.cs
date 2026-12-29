@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Schiffe.Core.Ai;
 using Schiffe.Core.Fairness;
@@ -54,7 +55,8 @@ public sealed class OnlineSession
 	private byte[] _matchIdBytes = Array.Empty<byte>();
 	private Fleet? _fleet;
 	private LocalFleetKeeper? _keeper;
-	private Salt[] _salts = Array.Empty<Salt>();
+	private Salt[] _salts = Array.Empty<Salt>(); // by commitment number
+	private int[] _numbers = Array.Empty<int>(); // of each own ship: which commitment is its
 	private Salt _emplacementSalt;
 	private FleetCommitments? _oppCommitments;
 	private Commitment? _oppEmplacements;
@@ -63,11 +65,16 @@ public sealed class OnlineSession
 	private bool _helloReceived;
 	private bool _ownCommitted;
 	private bool _oppCommitted;
+	private bool _withdrawing; // asked for the own commitment back, no answer yet
 	private bool _revealSent;
 	private bool _revealing;
 	private bool _finalRevealSent;
 	private Coord[]? _outstandingFire;
 	private GiveOrderCommand? _outstandingOrder;
+	private AdminMessage? _outstandingTool;
+	private int _unseenTools; // host: tools the guest has not answered yet
+	private bool _wantsFleet;
+	private ShipPlacement[]? _shownFleet;
 	private double _placementDeadline;
 	private double _turnStart;
 	private double _stallSince;
@@ -123,6 +130,24 @@ public sealed class OnlineSession
 
 	/// <summary>The opponent's emplacements, set together with <see cref="OpponentFleet"/>; empty before and in a match without them.</summary>
 	public IReadOnlyList<Emplacement> OpponentEmplacements { get; private set; } = Array.Empty<Emplacement>();
+
+	/// <summary>Whether the opponent is the game's author and may use test tools (ADR-0057). The game layer asks the platform; without it nobody may.</summary>
+	public Func<bool>? PeerMayUseTools { get; set; }
+
+	/// <summary>
+	/// The ships the local player has chosen so far (<see cref="RuleSet.ChooseShips"/>), asked when the placement timer runs out. Without it, or if they
+	/// are not a legal fleet, the timer places the standard one.
+	/// </summary>
+	public Func<List<ShipClassDef>>? ChosenShips { get; set; }
+
+	/// <summary>True once a test tool changed the match: it is not verified and doesn't count.</summary>
+	public bool ToolsUsed => _match?.ToolsUsed ?? false;
+
+	/// <summary>True once the opponent's fleet is committed.</summary>
+	public bool OpponentCommitted => _oppCommitted;
+
+	/// <summary>True while the local fleet is locked but can still be taken back: the opponent isn't ready and there is time left to place.</summary>
+	public bool CanWithdrawFleet => Phase == OnlineSessionPhase.Placement && _ownCommitted && !_oppCommitted && !_withdrawing && _clock.Seconds < _placementDeadline;
 
 	/// <summary>The opponent's own verdict, if it sent one.</summary>
 	public Verdict? PeerVerdict { get; private set; }
@@ -244,12 +269,28 @@ public sealed class OnlineSession
 	}
 
 	/// <summary>
+	/// Asks for the locked fleet back, to place again. <see cref="FleetWithdrawn"/> follows once the opponent let go of the commitment; if it
+	/// got ready at the same moment, the match starts instead.
+	/// </summary>
+	public bool WithdrawFleet()
+	{
+		if ( !CanWithdrawFleet )
+		{
+			return false;
+		}
+
+		_withdrawing = true;
+		Send( new FleetWithdraw() );
+		return true;
+	}
+
+	/// <summary>
 	/// Fires the local volley (one coordinate, or the whole salvo in firing order). The same checks as the match apply;
 	/// a rejection changes nothing.
 	/// </summary>
 	public CommandResult TryFire( IReadOnlyList<Coord> targets )
 	{
-		if ( Phase != OnlineSessionPhase.Battle || _match!.Step != BattleStep.AwaitingShot || _outstandingFire is not null || _outstandingOrder is not null )
+		if ( Phase != OnlineSessionPhase.Battle || _match!.Step != BattleStep.AwaitingShot || IsWaitingForHost )
 		{
 			return CommandResult.Rejected( RejectReason.WrongPhase );
 		}
@@ -280,7 +321,7 @@ public sealed class OnlineSession
 	}
 
 	/// <summary>The orders the local fleet could give right now (empty outside of the local player's turn).</summary>
-	public IReadOnlyList<AvailableOrder> AvailableOrders => Phase == OnlineSessionPhase.Battle && _outstandingFire is null && _outstandingOrder is null
+	public IReadOnlyList<AvailableOrder> AvailableOrders => Phase == OnlineSessionPhase.Battle && !IsWaitingForHost
 		? _match!.AvailableOrders( LocalSeat, _keeper! )
 		: Array.Empty<AvailableOrder>();
 
@@ -290,7 +331,7 @@ public sealed class OnlineSession
 	/// <summary>Gives a fleet order with the local fleet. The same checks as the match apply; a rejection changes nothing.</summary>
 	public CommandResult TryOrder( FleetOrder order )
 	{
-		if ( Phase != OnlineSessionPhase.Battle || _outstandingFire is not null || _outstandingOrder is not null )
+		if ( Phase != OnlineSessionPhase.Battle || IsWaitingForHost )
 		{
 			return CommandResult.Rejected( RejectReason.WrongPhase );
 		}
@@ -301,7 +342,7 @@ public sealed class OnlineSession
 			return CommandResult.Rejected( reason );
 		}
 
-		Send( new OrderMessage( _match.TurnNumber, order, command.Strength, command.Quarter ) );
+		Send( new OrderMessage( _match.TurnNumber, order, command.Strength, command.Quarter, command.Jammer ) );
 		_stallSince = _clock.Seconds;
 		if ( Role == OnlineRole.Host )
 		{
@@ -313,6 +354,217 @@ public sealed class OnlineSession
 		}
 
 		return CommandResult.Accepted;
+	}
+
+	/// <summary>True for a guest whose last move or tool the host has not answered yet.</summary>
+	public bool IsWaitingForHost => _outstandingFire is not null || _outstandingOrder is not null || _outstandingTool is not null;
+
+	/// <summary>True while <see cref="TryTool"/> can work: between two moves of either player, with nothing on its way.</summary>
+	public bool CanUseTools => IsBetweenMoves && !IsWaitingForHost;
+
+	private bool IsBetweenMoves => Phase == OnlineSessionPhase.Battle && _match!.Step == BattleStep.AwaitingShot && _match.CounterTargets is null;
+
+	/// <summary>The opponent's fleet as their client has shown it to the author (<see cref="AdminAction.ShowFleet"/>); null until then.</summary>
+	public IReadOnlyList<ShipPlacement>? ShownFleet => _shownFleet;
+
+	/// <summary>True while the opponent's fleet is on its way.</summary>
+	public bool AwaitsFleet => _wantsFleet;
+
+	/// <summary>The opponent's emplacements, with <see cref="ShownFleet"/>.</summary>
+	public IReadOnlyList<Emplacement> ShownEmplacements { get; private set; } = Array.Empty<Emplacement>();
+
+	/// <summary>
+	/// Uses a test tool on <paramref name="seat"/>'s side, in either player's turn. The opponent's client refuses it, which costs the match, unless the local
+	/// player is the game's author. A single ship of the opponent can be hit or repaired once <see cref="ShownFleet"/> is known.
+	/// </summary>
+	public bool TryTool( AdminAction action, int seat, Coord? cell = null ) =>
+		CanUseTools && AdminTools.Plan( _match!, action, seat, KeeperOf( seat ), cell ) is { } command && SendTool( command, null );
+
+	/// <summary>True if <see cref="TryMove"/> would work.</summary>
+	public bool CanMove( int seat, int index, Coord origin, Orientation orientation ) =>
+		CanUseTools && KeeperOf( seat ) is { } keeper && index >= 0 && index < keeper.Fleet.Count && keeper.Copy().TryMove( index, origin, orientation );
+
+	/// <summary>Test tool: moves a ship that was not hit yet. The opponent's need <see cref="ShownFleet"/>.</summary>
+	public bool TryMove( int seat, int index, Coord origin, Orientation orientation ) => CanMove( seat, index, origin, orientation )
+		&& SendTool( new AdminCommand( seat, AdminAction.ForgetArea, Ship: KeeperOf( seat )!.Fleet[index].ClassId ), new ShipMove( index, origin, orientation ) );
+
+	private bool SendTool( AdminCommand command, ShipMove? move )
+	{
+		if ( _match!.CheckAdmin( command ) is not null )
+		{
+			return false;
+		}
+
+		var message = new AdminMessage( _match.Commands.Count, command, move );
+		Send( message );
+		_stallSince = _clock.Seconds;
+		if ( Role == OnlineRole.Host )
+		{
+			_unseenTools++;
+			ApplyTool( message );
+		}
+		else
+		{
+			_outstandingTool = message;
+		}
+
+		return true;
+	}
+
+	// The keeper of a fleet as far as it is known here. The opponent's is made from what they showed and the cells shot since.
+	private LocalFleetKeeper? KeeperOf( int seat )
+	{
+		if ( seat == LocalSeat || _shownFleet is null )
+		{
+			return seat == LocalSeat ? _keeper : null;
+		}
+
+		var keeper = new LocalFleetKeeper( _grid!, _config!.Rules, new Fleet( _shownFleet ), ShownEmplacements );
+		var board = _match!.TargetBoardOf( LocalSeat );
+		for ( var y = 0; y < _grid!.Height; y++ )
+		{
+			for ( var x = 0; x < _grid.Width; x++ )
+			{
+				var c = new Coord( x, y );
+				if ( (_grid.IsWater( c ) || (ShownEmplacements.Count > 0 && _grid.IsLand( c ))) && !board.CanShell( c ) )
+				{
+					keeper.Answer( c );
+				}
+			}
+		}
+
+		return keeper;
+	}
+
+	private void OnTool( AdminMessage m )
+	{
+		if ( Role == OnlineRole.Guest && _outstandingTool is { } own && SameTool( own, m ) )
+		{
+			_outstandingTool = null; // the host did it too
+			ApplyTool( own );
+			return;
+		}
+
+		if ( PeerMayUseTools?.Invoke() != true )
+		{
+			Violation( "test tool from a player who may not use it" );
+			return;
+		}
+
+		var fits = IsBetweenMoves && m.Moves == _match!.Commands.Count && Fits( m );
+		if ( Role == OnlineRole.Host )
+		{
+			// The guest asked before it saw the last move: it can ask again.
+			Send( fits ? m : new AdminRefused() );
+			if ( fits )
+			{
+				ApplyTool( m );
+			}
+
+			return;
+		}
+
+		if ( !fits )
+		{
+			Violation( "test tool does not fit the match" );
+			return;
+		}
+
+		_outstandingFire = null; // the host drops what comes before this
+		_outstandingOrder = null;
+		Send( new AdminSeen() );
+		ApplyTool( m );
+	}
+
+	// What the author says about the local fleet has to be true, or the two sides would drift apart.
+	private bool Fits( AdminMessage m )
+	{
+		var c = m.Command;
+		if ( _match!.CheckAdmin( c ) is not null )
+		{
+			return false;
+		}
+
+		if ( c.Seat != LocalSeat )
+		{
+			return true;
+		}
+
+		return m.Move is { } move
+			? move.Index < _keeper!.Fleet.Count && c.Action == AdminAction.ForgetArea && c.Ship == _keeper.Fleet[move.Index].ClassId && _keeper.Copy().TryMove( move.Index, move.Origin, move.Orientation )
+			: c.Action is not (AdminAction.Shell or AdminAction.Repair)
+				|| (AdminTools.Plan( _match, c.Action, LocalSeat, _keeper, c.Cells![0] ) is { } real && SameTool( new AdminMessage( m.Moves, real ), m ));
+	}
+
+	private static bool SameTool( AdminMessage a, AdminMessage b ) => MessageCodec.Encode( a ).AsSpan().SequenceEqual( MessageCodec.Encode( b ) );
+
+	private void OnToolSeen()
+	{
+		if ( Role != OnlineRole.Host || _unseenTools == 0 )
+		{
+			Violation( "answer to a tool nobody used" );
+			return;
+		}
+
+		_unseenTools--;
+	}
+
+	private void OnToolRefused()
+	{
+		if ( Role != OnlineRole.Guest || _outstandingTool is null )
+		{
+			Violation( "answer to a tool nobody used" );
+			return;
+		}
+
+		_outstandingTool = null;
+	}
+
+	private void OnFleetShown( FleetShown m )
+	{
+		var fleet = new Fleet( m.Ships );
+		if ( !_wantsFleet || !PlacementValidator.ValidateFleet( _grid!, _config!.Rules, fleet ).IsValid || !AreLegal( m.Emplacements, fleet ) )
+		{
+			Violation( "unexpected or impossible fleet" );
+			return;
+		}
+
+		_wantsFleet = false;
+		_shownFleet = fleet.Ships.ToArray();
+		ShownEmplacements = m.Emplacements;
+	}
+
+	private void ApplyTool( AdminMessage message )
+	{
+		var command = message.Command;
+		if ( command.Seat == LocalSeat )
+		{
+			if ( message.Move is { } move && _keeper!.TryMove( move.Index, move.Origin, move.Orientation ) )
+			{
+				_fleet = _keeper.Fleet;
+			}
+
+			_keeper!.Follow( command );
+			if ( command.Action == AdminAction.ShowFleet )
+			{
+				Send( new FleetShown( _keeper.Fleet.Ships, LocalEmplacements ) );
+			}
+		}
+		else
+		{
+			// A ship that floats again may be revealed again.
+			_revealedIndices.Clear();
+			_revealedPlacements.Clear();
+			_wantsFleet |= command.Action == AdminAction.ShowFleet;
+			if ( message.Move is { } move && _shownFleet is { } shown )
+			{
+				shown[move.Index] = new ShipPlacement( shown[move.Index].ClassId, move.Origin, move.Orientation, shown[move.Index].Length );
+			}
+		}
+
+		_consecutiveTimeouts[_match!.CurrentSeat] = 0;
+		_turnStart = _clock.Seconds; // looking at the result shouldn't cost the turn
+		Run( _match.Execute( command ) );
 	}
 
 	/// <summary>The local player gives up. The opponent is told and wins.</summary>
@@ -440,6 +692,8 @@ public sealed class OnlineSession
 			case Hello m: OnHello( m ); break;
 			case MatchConfigMessage m: OnConfig( m ); break;
 			case FleetCommitmentMessage m: OnFleetCommitment( m ); break;
+			case FleetWithdraw: OnFleetWithdraw(); break;
+			case FleetWithdrawAccepted: OnFleetWithdrawAccepted(); break;
 			case CoinTossCommit m: OnCoinCommit( m ); break;
 			case CoinTossReveal m: OnCoinReveal( m ); break;
 			case Fire m: OnFire( m ); break;
@@ -448,7 +702,12 @@ public sealed class OnlineSession
 			case DefenceAnswer m: OnDefenceAnswer( m ); break;
 			case AreaAnswer m: OnAreaAnswer( m ); break;
 			case ScanAnswer m: OnScanAnswer( m ); break;
+			case SonarAnswer m: OnSonarAnswer( m ); break;
 			case FinalReveal m: OnFinalReveal( m ); break;
+			case AdminMessage m: OnTool( m ); break;
+			case AdminSeen: OnToolSeen(); break;
+			case AdminRefused: OnToolRefused(); break;
+			case FleetShown m: OnFleetShown( m ); break;
 			case TimeoutNotice m: OnTimeoutNotice( m ); break;
 			case Verdict m: OnVerdict( m ); break;
 			case Forfeit: ForfeitSeat( OpponentSeat, OnlineEndReason.Forfeit, false, "opponent forfeited" ); break;
@@ -594,16 +853,9 @@ public sealed class OnlineSession
 	{
 		if ( !_ownCommitted && now >= _placementDeadline )
 		{
-			var buffer = new byte[8];
-			_random.Fill( buffer );
-			ulong seed = 0;
-			foreach ( var b in buffer )
-			{
-				seed = (seed << 8) | b;
-			}
-
-			var rng = new DeterministicRng( seed );
-			if ( !RandomPlacer.TryPlace( _grid!, _config!.Rules, rng, out var fleet ) )
+			var rng = SecretRng();
+			var chosen = ChosenShips?.Invoke();
+			if ( !RandomPlacer.TryPlace( _grid!, _config!.Rules, rng, out var fleet, ships: chosen is not null && _config.Rules.IsLegalFleet( chosen ) ? chosen : null ) )
 			{
 				throw new InvalidOperationException( "no random fleet fits an accepted config" );
 			}
@@ -615,6 +867,19 @@ public sealed class OnlineSession
 		{
 			ForfeitSeat( OpponentSeat, OnlineEndReason.Timeout, false, "opponent did not place in time" );
 		}
+	}
+
+	private DeterministicRng SecretRng()
+	{
+		var buffer = new byte[8];
+		_random.Fill( buffer );
+		ulong seed = 0;
+		foreach ( var b in buffer )
+		{
+			seed = (seed << 8) | b;
+		}
+
+		return new DeterministicRng( seed );
 	}
 
 	private bool AreLegal( IReadOnlyList<Emplacement> emplacements, Fleet fleet )
@@ -637,13 +902,14 @@ public sealed class OnlineSession
 
 	private void CommitLocal( Fleet fleet, IReadOnlyList<Emplacement> emplacements )
 	{
-		// By cell: answers name emplacements in this order, and the order they were built in would tell the dummy from a real one.
+		// By cell: answers name emplacements in this order, and the order they were built in would hint at which is which.
 		var built = new List<Emplacement>( emplacements );
 		built.Sort( ( a, b ) => _grid!.IndexOf( a.Cell ).CompareTo( _grid.IndexOf( b.Cell ) ) );
 
 		_fleet = fleet;
 		_keeper = new LocalFleetKeeper( _grid!, _config!.Rules, fleet, built );
-		var commitments = FleetCommitment.Create( _matchIdBytes, LocalSeat, fleet, _random, out _salts );
+		_numbers = ShuffledNumbers( fleet.Count );
+		var commitments = FleetCommitment.Create( _matchIdBytes, LocalSeat, ByNumber( fleet ), _random, out _salts );
 		Commitment? hidden = null;
 		if ( _match!.HasEmplacements )
 		{
@@ -659,8 +925,35 @@ public sealed class OnlineSession
 		Send( new CoinTossCommit( coinCommit ) );
 
 		_ownCommitted = true;
-		Run( _match!.CommitFleet( LocalSeat, fleet.Count ) );
+		CommitBothToMatch();
 		TryCoinReveal();
+	}
+
+	// A sunk ship is revealed with the number of its commitment. In the order of the fleet that number would say what the other ships of its length can
+	// still be, and in the order of the cells roughly where they are.
+	private int[] ShuffledNumbers( int count )
+	{
+		var rng = SecretRng();
+		var numbers = new int[count];
+		for ( var i = 0; i < count; i++ )
+		{
+			var j = rng.NextInt( i + 1 );
+			numbers[i] = numbers[j];
+			numbers[j] = i;
+		}
+
+		return numbers;
+	}
+
+	private Fleet ByNumber( Fleet fleet )
+	{
+		var ships = new ShipPlacement[fleet.Count];
+		for ( var i = 0; i < ships.Length; i++ )
+		{
+			ships[_numbers[i]] = fleet[i];
+		}
+
+		return new Fleet( ships );
 	}
 
 	private void OnFleetCommitment( FleetCommitmentMessage m )
@@ -686,8 +979,61 @@ public sealed class OnlineSession
 		_oppCommitments = FleetCommitments.FromPublished( m.Commitments );
 		_oppEmplacements = m.Emplacements;
 		_oppCommitted = true;
-		Run( _match!.CommitFleet( OpponentSeat, m.Commitments.Count ) );
+		_withdrawing = false; // too late: both fleets are in
+		CommitBothToMatch();
 		TryCoinReveal();
+	}
+
+	// The match only learns of the fleets once both are in: until then either player can still take theirs back. Host first, so both sides log the same.
+	private void CommitBothToMatch()
+	{
+		if ( _ownCommitted && _oppCommitted )
+		{
+			Run( _match!.CommitFleet( OnlineProtocol.HostSeat, _config!.Rules.ShipCount ) );
+			Run( _match.CommitFleet( OnlineProtocol.GuestSeat, _config.Rules.ShipCount ) );
+		}
+	}
+
+	private void OnFleetWithdraw()
+	{
+		if ( Phase == OnlineSessionPhase.CoinToss && !_coin.IsComplete )
+		{
+			return; // crossed our own commitment, which tells the opponent that the match is on
+		}
+
+		// The coin toss commit always travels right behind the fleet's, so both are there to drop.
+		if ( Phase != OnlineSessionPhase.Placement || !_oppCommitted || !_coin.WithdrawCommit( OpponentSeat ) )
+		{
+			Violation( "unexpected fleet withdrawal" );
+			return;
+		}
+
+		_oppCommitted = false;
+		_oppCommitments = null;
+		_oppEmplacements = null;
+		Send( new FleetWithdrawAccepted() );
+	}
+
+	private void OnFleetWithdrawAccepted()
+	{
+		if ( Phase != OnlineSessionPhase.Placement || !_withdrawing )
+		{
+			Violation( "unexpected answer to a fleet withdrawal" );
+			return;
+		}
+
+		_withdrawing = false;
+		_coin.WithdrawCommit( LocalSeat );
+		_ownCommitted = false;
+		if ( _clock.Seconds >= _placementDeadline )
+		{
+			CommitLocal( _fleet!, _keeper!.Emplacements ); // the time ran out on the way: better this fleet than a random one
+			return;
+		}
+
+		_fleet = null;
+		_keeper = null;
+		Emit( new FleetWithdrawn() );
 	}
 
 	private void OnCoinCommit( CoinTossCommit m )
@@ -764,6 +1110,11 @@ public sealed class OnlineSession
 
 	private void OnFire( Fire m )
 	{
+		if ( _unseenTools > 0 )
+		{
+			return; // sent before a tool of ours arrived
+		}
+
 		if ( Phase != OnlineSessionPhase.Battle )
 		{
 			Violation( "fire outside of the battle" );
@@ -817,6 +1168,11 @@ public sealed class OnlineSession
 
 	private void OnOrder( OrderMessage m )
 	{
+		if ( _unseenTools > 0 )
+		{
+			return; // see OnFire
+		}
+
 		if ( Phase != OnlineSessionPhase.Battle )
 		{
 			Violation( "order outside of the battle" );
@@ -834,7 +1190,7 @@ public sealed class OnlineSession
 			return;
 		}
 
-		var command = new GiveOrderCommand( OpponentSeat, m.Order, m.Strength, m.Quarter );
+		var command = new GiveOrderCommand( OpponentSeat, m.Order, m.Strength, m.Quarter, m.Jammer );
 		var result = _match.Execute( command );
 		if ( !result.IsAccepted )
 		{
@@ -863,6 +1219,11 @@ public sealed class OnlineSession
 					var scan = _match.ScanOf( _keeper! );
 					Send( new ScanAnswer( scan.Count, scan.Sites ) );
 					Run( _match.Execute( scan ) );
+					break;
+				case BattleStep.AwaitingSonar:
+					var heard = _match.SonarOf( _keeper! );
+					Send( new SonarAnswer( heard.Distances ) );
+					Run( _match.Execute( heard ) );
 					break;
 				default:
 					AnswerShot( _match.NextPendingShot!.Value );
@@ -950,6 +1311,31 @@ public sealed class OnlineSession
 		Pump();
 	}
 
+	private void OnSonarAnswer( SonarAnswer m )
+	{
+		if ( Phase != OnlineSessionPhase.Battle || _match!.CurrentSeat != LocalSeat )
+		{
+			Violation( "unsolicited sonar answer" );
+			return;
+		}
+
+		ApplyOutstanding();
+		if ( _match.Step != BattleStep.AwaitingSonar )
+		{
+			Violation( "sonar answer without a ping" );
+			return;
+		}
+
+		var resolved = _match.Execute( new ResolveSonarCommand( OpponentSeat, new List<int>( m.Distances ).ToArray() ) );
+		if ( !resolved.IsAccepted )
+		{
+			Cheating( $"sonar answer contradicts the public state: {resolved.Reason}" );
+			return;
+		}
+
+		Pump();
+	}
+
 	private void AnswerShot( Coord target )
 	{
 		var index = _fleet!.ShipIndexAt( target );
@@ -958,7 +1344,7 @@ public sealed class OnlineSession
 		Answer answer;
 		if ( result.Outcome == ShotOutcome.Sunk && result.SunkPlacement is not null )
 		{
-			answer = new Answer( target, ShotOutcome.Sunk, afloat, null, new SunkReveal( index, _fleet[index].ToCanonicalBytes(), _salts[index] ) );
+			answer = new Answer( target, ShotOutcome.Sunk, afloat, null, new SunkReveal( _numbers[index], _fleet[index].ToCanonicalBytes(), _salts[_numbers[index]] ) );
 		}
 		else if ( result.Outcome == ShotOutcome.Sunk && result.SunkClass is { } cls )
 		{
@@ -1066,6 +1452,18 @@ public sealed class OnlineSession
 			return null;
 		}
 
+		if ( ToolsUsed )
+		{
+			// The ship may have been moved since it was committed to. The match doesn't count, and the board still has to agree (Match.Resolve).
+			if ( !ShipPlacement.TryFromCanonicalBytes( reveal.PlacementBytes, out var moved ) || moved is null )
+			{
+				Violation( "unreadable ship" );
+				return null;
+			}
+
+			return moved;
+		}
+
 		// The verifier expects the final hit to be on the board already.
 		var board = _match!.TargetBoardOf( LocalSeat );
 		board.Apply( m.Target, ShotResult.Hit );
@@ -1103,7 +1501,7 @@ public sealed class OnlineSession
 			case OnlineSessionPhase.Revealing:
 				return OnlineProtocol.RevealSeconds;
 			case OnlineSessionPhase.Battle:
-				var owed = _match!.Resolver == OpponentSeat || _outstandingFire is not null || _outstandingOrder is not null;
+				var owed = _match!.Resolver == OpponentSeat || IsWaitingForHost;
 				if ( owed || (_match.Step == BattleStep.AwaitingArea && _match.CurrentSeat == OpponentSeat) )
 				{
 					return OnlineProtocol.ResponseSeconds;
@@ -1189,7 +1587,7 @@ public sealed class OnlineSession
 		if ( !_finalRevealSent )
 		{
 			_finalRevealSent = true;
-			Send( new FinalReveal( FleetCommitment.Reveal( _fleet!, _salts ), _match!.HasEmplacements ? new EmplacementReveal( LocalEmplacements, _emplacementSalt ) : null ) );
+			Send( new FinalReveal( FleetCommitment.Reveal( ByNumber( _fleet! ), _salts ), _match!.HasEmplacements ? new EmplacementReveal( LocalEmplacements, _emplacementSalt ) : null ) );
 		}
 	}
 
@@ -1209,6 +1607,14 @@ public sealed class OnlineSession
 	private void VerifyFinal( FinalReveal m )
 	{
 		var rules = _config!.Rules;
+		if ( ToolsUsed )
+		{
+			// The answers no longer belong to one untouched fleet, so there is nothing to verify. The fleet is only shown.
+			ShowUnverified( m, rules );
+			Conclude( _match!.Winner, OnlineEndReason.FleetDestroyed, -1, false, "test tools were used" );
+			return;
+		}
+
 		var answers = NormalizeAnswers( m.Ships, out var inconsistency );
 		var check = FleetCommitment.VerifyFleet( _matchIdBytes, OpponentSeat, _oppCommitments!, m.Ships, answers, _grid!, rules );
 		if ( !check.IsOk )
@@ -1242,6 +1648,26 @@ public sealed class OnlineSession
 		}
 	}
 
+	private void ShowUnverified( FinalReveal m, RuleSet rules )
+	{
+		var ships = new List<ShipPlacement>();
+		foreach ( var ship in m.Ships )
+		{
+			if ( ShipPlacement.TryFromCanonicalBytes( ship.CanonicalBytes, out var placement ) )
+			{
+				ships.Add( placement );
+			}
+		}
+
+		var fleet = new Fleet( ships );
+		var built = m.Emplacements?.Emplacements ?? Array.Empty<Emplacement>();
+		if ( PlacementValidator.ValidateFleet( _grid!, rules, fleet ).IsValid && AreLegal( built, fleet ) )
+		{
+			OpponentFleet = ships;
+			OpponentEmplacements = built;
+		}
+	}
+
 	private string? EmplacementProblem( EmplacementReveal? reveal, Fleet fleet )
 	{
 		if ( !_match!.HasEmplacements )
@@ -1259,7 +1685,8 @@ public sealed class OnlineSession
 
 	/// <summary>
 	/// Plays the match again with the opponent's verified fleet and emplacements and compares everything it said with what it had to say at that
-	/// moment: strength and area of its orders, emplacements acting, areas given away, scans, and mines or emplacements hit. Null if all of it is true.
+	/// moment: ship, strength and area of its orders, emplacements acting, areas given away, scans, pings, and mines or emplacements hit. Null if all of
+	/// it is true.
 	/// </summary>
 	private string? FindLie( Fleet fleet, IReadOnlyList<Emplacement> emplacements )
 	{
@@ -1270,10 +1697,20 @@ public sealed class OnlineSession
 			switch ( command )
 			{
 				case GiveOrderCommand c when c.Seat == OpponentSeat:
+					if ( !fleet.Ships.Any( s => s.ClassId == FleetOrders.ClassOf( c.Order.Kind ) ) )
+					{
+						return $"gave {c.Order.Kind} without a {FleetOrders.ClassOf( c.Order.Kind )}";
+					}
+
 					var order = replay.OrderCommand( c.Seat, c.Order, keeper );
 					if ( c.Strength != order.Strength )
 					{
 						return $"claimed {c.Order.Kind} strength {c.Strength}, actually {order.Strength}";
+					}
+
+					if ( c.Jammer != order.Jammer )
+					{
+						return $"{(c.Jammer is null ? "left out" : "made up")} a jamming station for {c.Order.Kind}";
 					}
 
 					if ( c.Quarter != order.Quarter )
@@ -1294,6 +1731,8 @@ public sealed class OnlineSession
 					}
 
 					break;
+				case ResolveSonarCommand c when c.Seat == OpponentSeat && !Same( c.Distances, replay.SonarOf( keeper ).Distances ):
+					return $"answered a sonar with {string.Join( ", ", c.Distances )}, actually {string.Join( ", ", replay.SonarOf( keeper ).Distances )}";
 				case ResolveCommand c when c.Seat == OpponentSeat:
 					var truth = keeper.Answer( c.Target );
 					if ( c.Result.Outcome != truth.Outcome || c.Result.Emplacement != truth.Emplacement )

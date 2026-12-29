@@ -30,7 +30,7 @@ public enum TutorialStep
 	/// <summary>Placement: where anti-air and the torpedo net belong.</summary>
 	Shields = 4,
 
-	/// <summary>Placement: where the listening post, the mine and the dummy belong.</summary>
+	/// <summary>Placement: where the listening post and the mine belong.</summary>
 	Traps = 5,
 
 	/// <summary>Placement: when emplacements act and how long they reload.</summary>
@@ -69,8 +69,11 @@ public enum TutorialStep
 	/// <summary>The anti-air battery gave itself away: shell it.</summary>
 	Battery = 17,
 
+	/// <summary>Battle: that ships can be chosen in other matches, and the two this fleet doesn't have.</summary>
+	Ships = 18,
+
 	/// <summary>The lessons are over; the match goes on as a normal one.</summary>
-	Finished = 18,
+	Finished = 19,
 }
 
 /// <summary>
@@ -105,8 +108,10 @@ public sealed class TutorialGuide
 	{
 		new Emplacement( EmplacementKind.AntiAir, new Coord( 3, 8 ) ),
 		new Emplacement( EmplacementKind.TorpedoNet, new Coord( 8, 8 ) ),
-		new Emplacement( EmplacementKind.Dummy, new Coord( 8, 1 ) ),
 	};
+
+	/// <summary>What the player can build here: the kinds the lessons explain. A coastal battery would answer the scripted broadside.</summary>
+	public static IReadOnlyList<EmplacementKind> Choices { get; } = new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet, EmplacementKind.ListeningPost, EmplacementKind.Mine };
 
 	private const int StrikeColumn = 4;
 	private const int FromNorth = 1;
@@ -143,7 +148,7 @@ public sealed class TutorialGuide
 	public bool CanGoOn => Shown < Step || OnlyExplains;
 
 	/// <summary>True if the current lesson asks for nothing but reading.</summary>
-	public bool OnlyExplains => Step is < TutorialStep.Ready or TutorialStep.Fleets or TutorialStep.Orders or TutorialStep.Cooldowns;
+	public bool OnlyExplains => Step is < TutorialStep.Ready or TutorialStep.Fleets or TutorialStep.Orders or TutorialStep.Cooldowns or TutorialStep.Ships;
 
 	/// <summary>True until the lessons are over.</summary>
 	public bool IsRunning => Step != TutorialStep.Finished;

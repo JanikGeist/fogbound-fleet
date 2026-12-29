@@ -12,6 +12,9 @@ public readonly record struct ShipLivery( string Id, Color Hull, Color Deck, Col
 	/// <summary>Camouflage over the paint (default none).</summary>
 	public ShipCamo Camo { get; init; }
 
+	/// <summary>The windows' colour (default: a dark tone of the funnel colour).</summary>
+	public Color? Windows { get; init; }
+
 	/// <summary>
 	/// This scheme with a camouflage pattern in its own colours: a darker tone of the hull and a lighter one of the superstructure, and two
 	/// tones of the deck. The contrast stays moderate so the bridge and guns still read; the shop's patterns are fewer, larger shapes
@@ -116,6 +119,22 @@ public readonly record struct ShipLivery( string Id, Color Hull, Color Deck, Col
 			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.76f, 0.77f, 0.76f ), new Color( 0.40f, 0.46f, 0.51f ), new Color( 0.70f, 0.72f, 0.72f ), new Color( 0.42f, 0.47f, 0.52f ) ) },
 		"reef_night" => new ShipLivery( "reef_night", new Color( 0.70f, 0.72f, 0.71f ), new Color( 0.17f, 0.20f, 0.25f ), new Color( 0.12f, 0.14f, 0.18f ), new Color( 0.12f, 0.14f, 0.18f ), new Color( 0.62f, 0.65f, 0.65f ), new Color( 0.08f, 0.09f, 0.11f ) )
 			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.12f, 0.14f, 0.18f ), new Color( 0.45f, 0.50f, 0.54f ), new Color( 0.72f, 0.74f, 0.73f ), new Color( 0.40f, 0.45f, 0.50f ) ) },
+		"bengal" => new ShipLivery( "bengal", new Color( 0.800f, 0.435f, 0.155f ), new Color( 0.800f, 0.435f, 0.155f ), new Color( 0.800f, 0.435f, 0.155f ), new Color( 0.800f, 0.479f, 0.196f ), new Color( 0.106f, 0.082f, 0.071f ), new Color( 0.106f, 0.082f, 0.071f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.106f, 0.082f, 0.071f ), new Color( 0.800f, 0.735f, 0.596f ), new Color( 0.106f, 0.082f, 0.071f ), new Color( 0.800f, 0.735f, 0.596f ) ) { C = new Color( 0.800f, 0.735f, 0.596f ), D = new Color( 0.800f, 0.735f, 0.596f ) } },
+		"white_tiger" => new ShipLivery( "white_tiger", new Color( 0.800f, 0.773f, 0.711f ), new Color( 0.800f, 0.773f, 0.711f ), new Color( 0.800f, 0.773f, 0.711f ), new Color( 0.769f, 0.451f, 0.427f ), new Color( 0.122f, 0.114f, 0.125f ), new Color( 0.122f, 0.114f, 0.125f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.122f, 0.114f, 0.125f ), new Color( 0.800f, 0.778f, 0.728f ), new Color( 0.122f, 0.114f, 0.125f ), new Color( 0.800f, 0.778f, 0.728f ) ) { C = new Color( 0.800f, 0.778f, 0.728f ), D = new Color( 0.800f, 0.778f, 0.728f ) } },
+		"ember" => new ShipLivery( "ember", new Color( 0.165f, 0.133f, 0.137f ), new Color( 0.165f, 0.133f, 0.137f ), new Color( 0.184f, 0.149f, 0.157f ), new Color( 0.184f, 0.149f, 0.157f ), new Color( 0.357f, 0.102f, 0.102f ), new Color( 0.800f, 0.557f, 0.214f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.427f, 0.122f, 0.122f ), new Color( 0.722f, 0.180f, 0.125f ), new Color( 0.427f, 0.122f, 0.122f ), new Color( 0.722f, 0.180f, 0.125f ) ) { C = new Color( 0.800f, 0.438f, 0.130f ), D = new Color( 0.800f, 0.564f, 0.170f ) } },
+		"phosphor" => new ShipLivery( "phosphor", new Color( 0.063f, 0.094f, 0.102f ), new Color( 0.063f, 0.094f, 0.102f ), new Color( 0.290f, 0.333f, 0.322f ), new Color( 0.239f, 0.278f, 0.271f ), new Color( 0.133f, 0.200f, 0.110f ), new Color( 0.373f, 0.541f, 0.220f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.553f, 0.800f, 0.300f ), new Color( 0.750f, 0.800f, 0.653f ), new Color( 0.553f, 0.800f, 0.300f ), new Color( 0.750f, 0.800f, 0.653f ) ) { C = new Color( 0.750f, 0.800f, 0.653f ), D = new Color( 0.750f, 0.800f, 0.653f ) } },
+		"amber_scope" => new ShipLivery( "amber_scope", new Color( 0.102f, 0.082f, 0.071f ), new Color( 0.102f, 0.082f, 0.071f ), new Color( 0.353f, 0.302f, 0.259f ), new Color( 0.302f, 0.255f, 0.220f ), new Color( 0.231f, 0.149f, 0.067f ), new Color( 0.580f, 0.404f, 0.165f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.800f, 0.543f, 0.160f ), new Color( 0.800f, 0.753f, 0.640f ), new Color( 0.800f, 0.543f, 0.160f ), new Color( 0.800f, 0.753f, 0.640f ) ) { C = new Color( 0.800f, 0.753f, 0.640f ), D = new Color( 0.800f, 0.753f, 0.640f ) } },
+		"courtship" => new ShipLivery( "courtship", new Color( 0.129f, 0.114f, 0.149f ), new Color( 0.129f, 0.114f, 0.149f ), new Color( 0.227f, 0.192f, 0.251f ), new Color( 0.173f, 0.149f, 0.192f ), new Color( 0.553f, 0.416f, 0.271f ), new Color( 0.690f, 0.647f, 0.580f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.671f, 0.510f, 0.333f ), new Color( 0.800f, 0.166f, 0.166f ), new Color( 0.671f, 0.510f, 0.333f ), new Color( 0.800f, 0.166f, 0.166f ) ) { C = new Color( 0.800f, 0.763f, 0.708f ), D = new Color( 0.800f, 0.763f, 0.708f ) } },
+		"highland" => new ShipLivery( "highland", new Color( 0.549f, 0.271f, 0.408f ), new Color( 0.549f, 0.271f, 0.408f ), new Color( 0.800f, 0.753f, 0.640f ), new Color( 0.800f, 0.598f, 0.187f ), new Color( 0.212f, 0.157f, 0.122f ), new Color( 0.212f, 0.157f, 0.122f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.212f, 0.282f, 0.184f ), new Color( 0.800f, 0.598f, 0.187f ), new Color( 0.212f, 0.282f, 0.184f ), new Color( 0.800f, 0.598f, 0.187f ) ) { C = new Color( 0.800f, 0.753f, 0.640f ), D = new Color( 0.416f, 0.208f, 0.314f ) } },
+		"rose_window" => new ShipLivery( "rose_window", new Color( 0.078f, 0.067f, 0.094f ), new Color( 0.078f, 0.067f, 0.094f ), new Color( 0.165f, 0.137f, 0.192f ), new Color( 0.133f, 0.110f, 0.157f ), new Color( 0.227f, 0.169f, 0.345f ), new Color( 0.753f, 0.541f, 0.227f ) )
+			{ Camo = new ShipCamo( CamoPattern.None, new Color( 0.337f, 0.208f, 0.549f ), new Color( 0.647f, 0.125f, 0.247f ), new Color( 0.337f, 0.208f, 0.549f ), new Color( 0.647f, 0.125f, 0.247f ) ) { C = new Color( 0.800f, 0.367f, 0.464f ), D = new Color( 0.800f, 0.540f, 0.170f ) }, Windows = new Color( 0.800f, 0.681f, 0.433f ) },
 		_ => Nordmark,
 	};
 
@@ -128,7 +147,7 @@ public readonly record struct ShipLivery( string Id, Color Hull, Color Deck, Col
 	/// <summary>The scorched, sooty variant of a wreck.</summary>
 	public ShipLivery Burnt() => new( Id, Shade( Hull, 0.55f ), Shade( Deck, 0.6f ), Shade( Superstructure, 0.55f ), Shade( Turret, 0.55f ), Shade( Boot, 0.6f ), Shade( Funnel, 0.85f ) )
 	{
-		Camo = Camo with { A = Shade( Camo.A, 0.55f ), B = Shade( Camo.B, 0.55f ), DeckA = Shade( Camo.DeckA, 0.6f ), DeckB = Shade( Camo.DeckB, 0.6f ) },
+		Camo = Camo with { A = Shade( Camo.A, 0.55f ), B = Shade( Camo.B, 0.55f ), DeckA = Shade( Camo.DeckA, 0.6f ), DeckB = Shade( Camo.DeckB, 0.6f ), C = Shade( Camo.C, 0.55f ), D = Shade( Camo.D, 0.55f ) },
 	};
 
 	/// <summary>The two camouflage paints of a part group: the deck, which the tactical camera sees most, has its own.</summary>
@@ -143,7 +162,7 @@ public readonly record struct ShipLivery( string Id, Color Hull, Color Deck, Col
 		ShipPart.Superstructure => Superstructure,
 		ShipPart.Turret => Turret,
 		ShipPart.Funnel => Funnel,
-		ShipPart.Window => Shade( Funnel, 0.6f ),
+		ShipPart.Window => Windows ?? Shade( Funnel, 0.6f ),
 		ShipPart.Mark => new Color( 0.82f, 0.82f, 0.78f ),
 		ShipPart.Scorch => new Color( 0.075f, 0.062f, 0.052f ),
 		ShipPart.Breach => new Color( 0.012f, 0.011f, 0.011f ),

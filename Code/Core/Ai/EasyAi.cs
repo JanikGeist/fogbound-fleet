@@ -33,6 +33,12 @@ public sealed class EasyAi : AiStrategyBase
 			return FleetOrder.Rapid( [.. ChooseSalvo( board, rules, rng, OrderPattern.RapidShots( pick.Strength, board ) )] );
 		}
 
+		if ( pick.Kind == OrderKind.Sonar )
+		{
+			var water = new List<Coord>( board.Shape.WaterCells );
+			return FleetOrder.Ping( water[rng.NextInt( water.Count )] );
+		}
+
 		// Aim at an open cell, so the order always has something to find.
 		var aim = Pick( UnknownCells( board ), rng );
 		var order = FleetOrder.Aimed( pick.Kind, aim, rng.NextInt( 4 ) );

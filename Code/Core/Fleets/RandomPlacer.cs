@@ -20,18 +20,19 @@ public static class RandomPlacer
 	public const int DefaultMaxAttempts = 300;
 
 	/// <summary>
-	/// Tries to build a legal fleet. Ship numbers follow <see cref="RuleSet.ExpandFleet"/>.
+	/// Tries to build a legal fleet. Ship numbers follow <paramref name="ships"/> or <see cref="RuleSet.ExpandFleet"/>.
 	/// </summary>
 	/// <param name="grid">The map.</param>
 	/// <param name="rules">A valid rule set.</param>
 	/// <param name="rng">Randomness source; its state advances.</param>
 	/// <param name="fleet">The fleet on success.</param>
 	/// <param name="maxAttempts">Restart budget.</param>
+	/// <param name="ships">The chosen ships (<see cref="RuleSet.IsLegalFleet"/>); null for the standard fleet.</param>
 	/// <returns>False if no fleet was found (rules invalid, too little water, or the budget ran out).</returns>
-	public static bool TryPlace( GridShape grid, RuleSet rules, DeterministicRng rng, [NotNullWhen( true )] out Fleet? fleet, int maxAttempts = DefaultMaxAttempts )
+	public static bool TryPlace( GridShape grid, RuleSet rules, DeterministicRng rng, [NotNullWhen( true )] out Fleet? fleet, int maxAttempts = DefaultMaxAttempts, List<ShipClassDef>? ships = null )
 	{
 		fleet = null;
-		var classes = rules.ExpandFleet();
+		var classes = ships ?? rules.ExpandFleet();
 		if ( classes.Count == 0 || !rules.IsValid || rules.TotalShipCells > grid.WaterCount )
 		{
 			return false;

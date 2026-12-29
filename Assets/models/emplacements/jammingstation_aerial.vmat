@@ -1,0 +1,10 @@
+// Paint of the jammingstation_aerial (tools/blender/emplacements.py).
+Layer0
+{
+	shader "shaders/ship_paint.shader"
+
+	//---- Paint ----
+	TextureColor "models/emplacements/jammingstation_aerial_paint.png"
+	g_flPaintRoughness "0.550"
+	g_flPaintMetalness "0.000"
+}

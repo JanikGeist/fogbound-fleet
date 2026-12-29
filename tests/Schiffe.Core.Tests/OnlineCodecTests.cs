@@ -1,4 +1,5 @@
 using Schiffe.Core.Fairness;
+using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
 using Schiffe.Core.Online;
@@ -37,6 +38,8 @@ public class OnlineCodecTests
 			new Verdict( 1, OnlineEndReason.Cheating, 0 ),
 			new Verdict( -1, OnlineEndReason.VersionMismatch, -1 ),
 			new Forfeit(),
+			new FleetWithdraw(),
+			new FleetWithdrawAccepted(),
 			new RematchRequest(),
 			new RematchAccept(),
 			new Ping( 42 ),
@@ -44,12 +47,24 @@ public class OnlineCodecTests
 			new OrderMessage( 9, Schiffe.Core.Orders.FleetOrder.Aimed( Schiffe.Core.Orders.OrderKind.Torpedo, new Coord( 3, 4 ), 2 ), 3, 1 ),
 			new OrderMessage( 9, Schiffe.Core.Orders.FleetOrder.Rapid( new Coord( 3, 4 ), new Coord( 0, 0 ) ), 1, null ),
 			new ScanAnswer( 4 ),
+			new OrderMessage( 9, Schiffe.Core.Orders.FleetOrder.Aimed( Schiffe.Core.Orders.OrderKind.Bracket, new Coord( 3, 4 ), 1 ), 4, 3 ),
+			new OrderMessage( 9, Schiffe.Core.Orders.FleetOrder.Ping( new Coord( 3, 4 ) ), 3, 0 ),
+			new SonarAnswer( new[] { 0, -1, 7 } ),
+			new SonarAnswer( Array.Empty<int>() ),
 			new ScanAnswer( 0, new[] { new Coord( 2, 2 ), new Coord( 5, 1 ) } ),
 			new FleetCommitmentMessage( new[] { C( 1 ) }, C( 7 ) ),
 			new DefenceAnswer( Array.Empty<Emplacement>() ),
 			new DefenceAnswer( new[] { new Emplacement( EmplacementKind.TorpedoNet, new Coord( 2, 2 ) ), new Emplacement( EmplacementKind.ListeningPost, new Coord( 5, 1 ) ) } ),
 			new AreaAnswer( 7 ),
-			new Answer( new Coord( 1, 2 ), ShotOutcome.Destroyed, 5, Emplacement: EmplacementKind.Dummy ),
+			new AdminMessage( 4, new AdminCommand( 1, AdminAction.ReadyOrders ) ),
+			new AdminMessage( 4, new AdminCommand( 1, AdminAction.ForgetArea, Ship: new ShipClassId( "frigate" ) ), new ShipMove( 2, new Coord( 3, 4 ), Orientation.Vertical ) ),
+			new AdminSeen(),
+			new AdminRefused(),
+			new FleetShown( new[] { new ShipPlacement( new ShipClassId( "frigate" ), new Coord( 1, 0 ), Orientation.Vertical, 3 ) }, new[] { new Emplacement( EmplacementKind.Mine, new Coord( 0, 3 ) ) } ),
+			new AdminMessage( 4, new AdminCommand( 0, AdminAction.Repair, new[] { new Coord( 1, 2 ) }, null, 5, new ShipClassId( "frigate" ) ) ),
+			new AdminMessage( 4, new AdminCommand( 0, AdminAction.Shell, new[] { new Coord( 1, 2 ) }, ShotResult.Sunk( new ShipClassId( "frigate" ), new ShipPlacement( new ShipClassId( "frigate" ), new Coord( 1, 0 ), Orientation.Vertical, 3 ) ), 4 ) ),
+			new AdminMessage( 4, new AdminCommand( 0, AdminAction.Shell, new[] { new Coord( 1, 2 ) }, ShotResult.Destroyed( EmplacementKind.TorpedoNet ), 4 ) ),
+			new Answer( new Coord( 1, 2 ), ShotOutcome.Destroyed, 5, Emplacement: EmplacementKind.TorpedoNet ),
 			new Answer( new Coord( 1, 2 ), ShotOutcome.Mine, 5 ),
 			new FinalReveal( new[] { new RevealedShip( 0, new byte[] { 9, 9 }, S( 1 ) ) }, new EmplacementReveal( new[] { new Emplacement( EmplacementKind.Mine, new Coord( 0, 3 ) ) }, S( 3 ) ) ),
 		};
@@ -89,11 +104,28 @@ public class OnlineCodecTests
 	[TestMethod]
 	public void EmplacementLimitsAreEnforced()
 	{
-		var tooMany = Enumerable.Range( 0, Emplacements.Total + 1 ).Select( i => new Emplacement( EmplacementKind.Dummy, new Coord( i, 0 ) ) ).ToArray();
+		var tooMany = Enumerable.Range( 0, Emplacements.PerSide + 1 ).Select( i => new Emplacement( EmplacementKind.TorpedoNet, new Coord( i, 0 ) ) ).ToArray();
 		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( new DefenceAnswer( tooMany ) ), out _ ) );
-		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( new DefenceAnswer( new[] { new Emplacement( (EmplacementKind)5, new Coord( 0, 0 ) ) } ) ), out _ ) );
+		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( new DefenceAnswer( new[] { new Emplacement( (EmplacementKind)8, new Coord( 0, 0 ) ) } ) ), out _ ) );
 		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( new ScanAnswer( 0, tooMany.Select( e => e.Cell ).ToArray() ) ), out _ ) );
 		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( new AreaAnswer( Quarters.Count ) ), out _ ) );
+	}
+
+	[TestMethod]
+	public void ChosenFleetsAndSonarAnswersKeepTheirValues()
+	{
+		var rules = RuleSetPresets.FullFleet();
+		Assert.IsFalse( ((MatchConfigMessage)Decode( new MatchConfigMessage( "id", "atoll", rules, 1 ) )).Rules.ChooseShips );
+		rules.ChooseShips = true;
+		Assert.IsTrue( ((MatchConfigMessage)Decode( new MatchConfigMessage( "id", "atoll", rules, 1 ) )).Rules.ChooseShips );
+
+		CollectionAssert.AreEqual( new[] { 0, -1, 7 }, ((SonarAnswer)Decode( new SonarAnswer( new[] { 0, -1, 7 } ) )).Distances.ToArray() );
+		var bytes = MessageCodec.Encode( new SonarAnswer( new[] { 3 } ) );
+		Assert.IsFalse( MessageCodec.TryDecode( bytes[..^1], out _ ), "cut off" );
+		Assert.IsFalse( MessageCodec.TryDecode( bytes.Append( (byte)0 ).ToArray(), out _ ), "too long" );
+		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( new SonarAnswer( new int[OnlineProtocol.MaxShips + 1] ) ), out _ ) );
+		var unknown = new OrderMessage( 9, new Schiffe.Core.Orders.FleetOrder( Schiffe.Core.Orders.OrderKind.Sonar + 1, new Coord( 0, 0 ), 0, Array.Empty<Coord>() ), 3, 0 );
+		Assert.IsFalse( MessageCodec.TryDecode( MessageCodec.Encode( unknown ), out _ ), "no such order" );
 	}
 
 	private static OnlineMessage Decode( OnlineMessage m )
@@ -132,7 +164,7 @@ public class OnlineCodecTests
 
 			if ( bytes.Length > 0 && i % 2 == 0 )
 			{
-				bytes[0] = (byte)(1 + rng.NextInt( 18 )); // plausible tag to get deeper into the decoder
+				bytes[0] = (byte)(1 + rng.NextInt( 28 )); // plausible tag to get deeper into the decoder
 			}
 
 			MessageCodec.TryDecode( bytes, out _ );

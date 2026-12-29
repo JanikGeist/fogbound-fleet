@@ -10,6 +10,11 @@
 @inherits PanelComponent
 
 <root class="screen-@_screen.ToString().ToLowerInvariant() @(_screen == MenuScreen.Online && LobbySetup is not null ? "in-lobby" : "") @SettingsStore.LargeUiCss">
+	@if ( AdminAccess.Local )
+	{
+		<AdminPanel />
+	}
+
 	@if ( _openRow >= 0 )
 	{
 		<div class="scrim" onclick=@CloseList></div>
@@ -223,8 +228,10 @@
 						var ship = id;
 						var paint = Camouflages.Of( Shipyard.Paint, ship );
 						<button class="ship @(_shop.ShipId == ship ? "selected" : "")" onclick=@( () => SelectShip( ship ) ) onmouseover=@Hover>
-							<label class="name">@Name( $"ship.{ship}.name" )</label>
-							<label class="wears">@Name( Camouflages.NameToken( paint.Camo ) )</label>
+							<div class="what">
+								<label class="name">@Name( $"ship.{ship}.name" )</label>
+								<label class="wears">@Name( Camouflages.NameToken( paint.Camo ) )</label>
+							</div>
 							<CamoSwatch ClassId=@ship Paint=@paint />
 						</button>
 					}
@@ -293,6 +300,11 @@
 		<div class="card credits">
 			<label class="heading">@Loc.T( "credits.title" )</label>
 			<div class="credit-list">
+				<div class="credit-section">
+					<label class="section">@Loc.T( "credits.privacy.title" )</label>
+					<label class="desc">@Loc.T( "credits.privacy.playing" )</label>
+					<label class="desc">@Loc.T( "credits.privacy.tools" )</label>
+				</div>
 				@foreach ( var section in Credits.Sections )
 				{
 					<div class="credit-section">
@@ -576,6 +588,7 @@
 		SettingsStore.ApplyUiScale( this );
 		FollowLobby();
 		AnchorLedger.Tick();
+		PlayersOnline.Tick( OnlineLobby.InLobby ? "online" : "menu" );
 		UpdatePreview();
 		ReadLobbyEscape();
 		if ( Input.EscapePressed && (_openRow >= 0 || _screen is MenuScreen.Setup or MenuScreen.Shipyard or MenuScreen.Cabin) )

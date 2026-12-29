@@ -1,0 +1,1 @@
+{"UI":false,"Volume":"1","Pitch":"1,1","SelectionMode":"RandomExclusive","Sounds":["sounds/battle/sonar_ping_01.vsnd","sounds/battle/sonar_ping_02.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"Battle"},"__references":[],"__version":1}

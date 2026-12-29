@@ -19,18 +19,20 @@ internal static class OrderPlanner
 	/// <summary>Chance (percent) per turn to open the search with a scouting order while nothing is hit.</summary>
 	public const int ScoutPercent = 35;
 
-	private static readonly OrderKind[] Scouting = { OrderKind.SpotterPlane, OrderKind.AirStrike, OrderKind.Torpedo };
-	private static readonly OrderKind[] CloseIn = { OrderKind.Broadside, OrderKind.RapidFire };
+	private static readonly OrderKind[] Scouting = { OrderKind.SpotterPlane, OrderKind.Sonar, OrderKind.AirStrike, OrderKind.Torpedo };
+	private static readonly EmplacementKind[] WorthAShot = { EmplacementKind.AntiAir, EmplacementKind.ListeningPost, EmplacementKind.JammingStation, EmplacementKind.CoastalBattery };
+	private static readonly OrderKind[] CloseIn = { OrderKind.Broadside, OrderKind.Bracket, OrderKind.RapidFire };
 
 	/// <summary>
 	/// When to give an order: a damaged ship gives its order while it still can, an open hit is finished with broadside or rapid fire, and
-	/// the search is opened now and then with a scouting order. Null means a normal shot.
+	/// the search is opened now and then with a scouting order. A bracket waits for an open hit. Null means a normal shot.
 	/// </summary>
 	public static AvailableOrder? Pick( IReadOnlyList<AvailableOrder> available, TargetBoard board, DeterministicRng rng )
 	{
 		// Any of the damaged ships: the first one would give every order until it sinks.
 		AvailableOrder? damaged = null;
 		var seen = 0;
+		available = Useful( available, board );
 		foreach ( var a in available )
 		{
 			if ( a.Strength < OrderRequirements.LengthOf( a.Kind ) && (++seen == 1 || rng.NextInt( seen ) == 0) )
@@ -137,33 +139,24 @@ internal static class OrderPlanner
 	}
 
 	/// <summary>
-	/// The chance that an emplacement of unknown kind is this one, from what is known about the others: the dummy is free, so it is
-	/// expected somewhere (a player may leave it out, which nobody can see); of the other kinds each player has only some.
+	/// The chance that an emplacement of unknown kind is this one. Only scans leave one unknown, so it stands on land: any of those kinds that is
+	/// not known to be elsewhere, all equally likely.
 	/// </summary>
 	public static double ChanceOf( EmplacementKind kind, TargetBoard board )
 	{
-		var dummy = 1.0;
 		var open = new List<EmplacementKind>( Emplacements.Choices );
+		open.RemoveAll( Emplacements.IsAfloat );
 		foreach ( var s in board.Sites )
 		{
-			dummy = s.Kind == EmplacementKind.Dummy ? 0 : dummy;
 			open.RemoveAll( k => k == s.Kind );
 		}
 
-		if ( !open.Contains( kind ) )
-		{
-			return 0;
-		}
-
-		// How likely each unseen kind was chosen at all; the mine never stands on land.
-		var each = (Emplacements.PerSide - (Emplacements.Choices.Length - open.Count)) / (double)open.Count;
-		open.Remove( EmplacementKind.Mine );
-		return each <= 0 ? 0 : each / (dummy + (each * open.Count));
+		return open.Contains( kind ) ? 1.0 / open.Count : 0;
 	}
 
 	/// <summary>
-	/// An emplacement worth a shot while no ship is hit (finishing a ship comes first): a battery or listening post, or one of unknown kind that
-	/// may be either. A dummy draws fire that way. Null if there is none.
+	/// An emplacement worth a shot while no ship is hit (finishing a ship comes first): anything but a net, or one of unknown kind that
+	/// may be something else. Null if there is none.
 	/// </summary>
 	public static Coord? EmplacementToShell( TargetBoard board )
 	{
@@ -174,8 +167,7 @@ internal static class OrderPlanner
 
 		foreach ( var s in board.Sites )
 		{
-			if ( !s.Destroyed && board.CanShell( s.Cell ) && (s.Kind is EmplacementKind.AntiAir or EmplacementKind.ListeningPost
-				|| (s.Kind is null && ChanceOf( EmplacementKind.AntiAir, board ) + ChanceOf( EmplacementKind.ListeningPost, board ) > 0)) )
+			if ( !s.Destroyed && board.CanShell( s.Cell ) && (s.Kind is { } known ? Array.IndexOf( WorthAShot, known ) >= 0 : Array.Exists( WorthAShot, k => ChanceOf( k, board ) > 0 )) )
 			{
 				return s.Cell;
 			}
@@ -212,6 +204,128 @@ internal static class OrderPlanner
 				yield return FleetOrder.Aimed( kind, c, r );
 			}
 		}
+	}
+
+	// A bracket walks outwards from a hit, so it waits for an open one. A ping takes the shot, so it waits until no hit is open.
+	private static IReadOnlyList<AvailableOrder> Useful( IReadOnlyList<AvailableOrder> available, TargetBoard board )
+	{
+		var list = new List<AvailableOrder>();
+		foreach ( var a in available )
+		{
+			var useful = a.Kind switch
+			{
+				OrderKind.Bracket => board.UnresolvedHits > 0,
+				OrderKind.Sonar => board.UnresolvedHits == 0,
+				_ => true,
+			};
+			if ( useful )
+			{
+				list.Add( a );
+			}
+		}
+
+		return list;
+	}
+
+	/// <summary>
+	/// The bracket through an open hit with the most hits to expect, or null without one. <paramref name="values"/> is the chance per cell index for a
+	/// board; it is asked again after every hit in the look-ahead, because the next cell in line is then far more likely.
+	/// </summary>
+	public static FleetOrder? BestBracket( int strength, TargetBoard board, Func<TargetBoard, double[]> values, DeterministicRng rng )
+	{
+		var now = values( board );
+		var best = 0.0;
+		var ties = 0;
+		FleetOrder? found = null;
+		foreach ( var c in board.Shape.WaterCells )
+		{
+			if ( board.StateAt( c ) != CellState.Hit )
+			{
+				continue;
+			}
+
+			for ( var r = 0; r < 4; r++ )
+			{
+				var order = FleetOrder.Aimed( OrderKind.Bracket, c, r );
+				var score = Expect( new BracketRun( order, strength ), board, now, values );
+				if ( score > best + 1e-9 )
+				{
+					best = score;
+					found = order;
+					ties = 1;
+				}
+				else if ( found is not null && score > best - 1e-9 && rng.NextInt( ++ties ) == 0 )
+				{
+					found = order;
+				}
+			}
+		}
+
+		return found;
+	}
+
+	private static double Expect( BracketRun run, TargetBoard board, double[] value, Func<TargetBoard, double[]> values )
+	{
+		if ( run.Next( board ) is not { } c )
+		{
+			return 0;
+		}
+
+		var chance = board.CanTarget( c ) ? value[board.Shape.IndexOf( c )] : 0;
+		var missed = board.Clone();
+		missed.Apply( c, ShotResult.Miss );
+		var afterMiss = run.Copy();
+		afterMiss.Landed( ShotResult.Miss );
+		var score = (1 - chance) * Expect( afterMiss, missed, value, values );
+		if ( chance > 0 )
+		{
+			var hit = board.Clone();
+			hit.Apply( c, ShotResult.Hit );
+			run.Landed( ShotResult.Hit );
+			score += chance * (1 + (run.ShellsLeft > 0 ? Expect( run, hit, values( hit ), values ) : 0));
+		}
+
+		return score;
+	}
+
+	/// <summary>The ping that tells most: where the answer is hardest to predict from <paramref name="value"/>, the chance of a ship per cell index.</summary>
+	public static FleetOrder BestPing( int strength, TargetBoard board, double[] value, DeterministicRng rng )
+	{
+		var range = Sonar.RangeOf( strength, board.Shape );
+		var best = -1.0;
+		Coord found = default;
+		foreach ( var c in board.Shape.WaterCells )
+		{
+			var score = Surprise( board, c, range, value ) + (1e-6 * rng.NextDouble());
+			if ( score > best )
+			{
+				best = score;
+				found = c;
+			}
+		}
+
+		return FleetOrder.Ping( found );
+	}
+
+	// Entropy of the answer.
+	private static double Surprise( TargetBoard board, Coord ping, int range, double[] value )
+	{
+		var silent = 1.0;
+		var sum = 0.0;
+		for ( var d = 0; d <= range && silent > 1e-3; d++ )
+		{
+			var before = silent;
+			foreach ( var c in Sonar.Ring( board, ping, d ) )
+			{
+				silent *= 1 - value[board.Shape.IndexOf( c )];
+			}
+
+			sum += Share( before - silent );
+		}
+
+		return sum + Share( silent );
+
+		static double Share( double p ) => p > 0 ? -p * Math.Log( p ) : 0;
 	}
 
 	private static AvailableOrder? First( IReadOnlyList<AvailableOrder> available, OrderKind[] wanted )

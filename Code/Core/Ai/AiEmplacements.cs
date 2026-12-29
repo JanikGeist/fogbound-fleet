@@ -9,7 +9,7 @@ using Schiffe.Core.Util;
 
 namespace Schiffe.Core.Ai;
 
-/// <summary>Emplacements for the AI seat, and for a player who lets the game choose: random kinds on random islands, the mine anywhere in open water.</summary>
+/// <summary>Emplacements for the AI seat, and for a player who lets the game choose: random kinds on random islands, mine and decoy hulk anywhere in open water.</summary>
 public static class AiEmplacements
 {
 	/// <summary>Picks a legal set, or none if the match is played without emplacements.</summary>
@@ -18,10 +18,10 @@ public static class AiEmplacements
 		return rules.Emplacements && Emplacements.Fit( grid ) ? Place( grid, hasShip, rng ) : Array.Empty<Emplacement>();
 	}
 
-	/// <summary>Picks a legal set on a map with enough islands.</summary>
-	public static IReadOnlyList<Emplacement> Place( GridShape grid, Func<Coord, bool> hasShip, DeterministicRng rng )
+	/// <summary>Picks a legal set on a map with enough islands, from all kinds or only <paramref name="choices"/>.</summary>
+	public static IReadOnlyList<Emplacement> Place( GridShape grid, Func<Coord, bool> hasShip, DeterministicRng rng, IReadOnlyList<EmplacementKind>? choices = null )
 	{
-		var kinds = new List<EmplacementKind>( Emplacements.Choices );
+		var kinds = new List<EmplacementKind>( choices ?? Emplacements.Choices );
 		while ( kinds.Count > Emplacements.PerSide )
 		{
 			kinds.RemoveAt( rng.NextInt( kinds.Count ) );
@@ -30,20 +30,20 @@ public static class AiEmplacements
 		return Place( grid, kinds, hasShip, rng );
 	}
 
-	/// <summary>Puts the chosen kinds and the dummy on random cells of different islands, a mine on water without a ship. The map must have enough islands.</summary>
+	/// <summary>Puts the chosen kinds on random cells of different islands, mine and hulk on water without a ship. The map must have enough islands.</summary>
 	public static IReadOnlyList<Emplacement> Place( GridShape grid, IReadOnlyList<EmplacementKind> kinds, Func<Coord, bool> hasShip, DeterministicRng rng )
 	{
 		var islands = Emplacements.Islands( grid );
 		var free = new List<Coord>( grid.LandCells );
 		var list = new List<Emplacement>();
-		foreach ( var kind in new List<EmplacementKind>( kinds ) { EmplacementKind.Dummy } )
+		foreach ( var kind in kinds )
 		{
-			if ( kind == EmplacementKind.Mine )
+			if ( Emplacements.IsAfloat( kind ) )
 			{
 				var water = new List<Coord>();
 				foreach ( var c in grid.AllCells )
 				{
-					if ( grid.IsWater( c ) && !hasShip( c ) )
+					if ( grid.IsWater( c ) && !hasShip( c ) && !list.Exists( e => e.Cell == c ) )
 					{
 						water.Add( c );
 					}

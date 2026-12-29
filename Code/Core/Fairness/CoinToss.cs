@@ -75,6 +75,15 @@ public sealed class CoinToss
 		return CoinTossStatus.Ok;
 	}
 
+	/// <summary>Forgets a seat's commitment, so it can commit to a new nonce. False once both seats committed: from then on nonces are on their way.</summary>
+	public bool WithdrawCommit( int seat )
+	{
+		if ( seat is < 0 or > 1 || BothCommitted || !_commits[seat].IsValid )
+			return false;
+		_commits[seat] = default;
+		return true;
+	}
+
 	/// <summary>Records a seat's reveal. Only allowed after both commits; must match the commitment.</summary>
 	public CoinTossStatus SubmitReveal( int seat, ReadOnlySpan<byte> nonce )
 	{

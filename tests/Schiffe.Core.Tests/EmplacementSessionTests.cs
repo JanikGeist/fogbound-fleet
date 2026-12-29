@@ -26,7 +26,7 @@ public class EmplacementSessionTests
 	{
 		var s = Session( 1, map, rules: rules );
 		Assert.AreEqual( active, s.Emplacements.IsActive );
-		Assert.AreEqual( active ? 3 : 0, s.Emplacements.Placed.Count );
+		Assert.AreEqual( active ? Emplacements.PerSide : 0, s.Emplacements.Placed.Count );
 		Assert.AreEqual( 0, s.FinalEnemyEmplacements.Count, "hidden until the end" );
 		Assert.IsTrue( s.Ready() );
 	}
@@ -56,10 +56,57 @@ public class EmplacementSessionTests
 
 			Assert.AreEqual( MatchPhase.Finished, s.Phase );
 			Assert.AreEqual( 0, s.RejectedCommands, $"{map} {seed}: {s.LastRejection}" );
-			Assert.AreEqual( 3, s.FinalEnemyEmplacements.Count );
+			Assert.AreEqual( Emplacements.PerSide, s.FinalEnemyEmplacements.Count );
 		}
 
 		Assert.IsTrue( acted > 0 && down > 0 && destroyed > 0, $"acted {acted}, shot down {down}, destroyed {destroyed}" );
+	}
+
+	[TestMethod]
+	public void ThePlayersCoastalBatteryFiresWithoutThem()
+	{
+		var fired = 0;
+		for ( ulong seed = 1; seed <= 40; seed++ )
+		{
+			var s = Session( seed, "archipelago" );
+			var turns = new List<TurnStarted>();
+			var shots = 0;
+			s.EventRaised += e =>
+			{
+				if ( e is TurnStarted t )
+				{
+					turns.Add( t );
+				}
+
+				shots += e is ShotResolved { Attacker: 0 } ? 1 : 0;
+			};
+			Assert.IsTrue( s.Ready() );
+			for ( var i = 0; i < 20000 && s.Phase == MatchPhase.Battle; i++ )
+			{
+				if ( s.Match.CounterTargets is { } targets && s.CurrentSeat == 0 )
+				{
+					Assert.IsFalse( s.IsInputUnlocked, "not a turn to play" );
+					var before = shots;
+					s.Tick( 0.1f, false );
+					Assert.AreEqual( before, shots, "it waits until the broadside has been shown" );
+					s.Tick( 0.1f, true );
+					Assert.IsTrue( s.Phase == MatchPhase.Finished || (shots == before + targets.Count && turns[^1] is { Seat: 0, Cause: TurnCause.ExtraShot }) );
+					fired++;
+				}
+				else if ( s.IsInputUnlocked )
+				{
+					Assert.IsTrue( s.RequestFire( s.Grid.WaterCells.First( s.BoardOf( 0 ).CanTarget ) ) );
+				}
+				else
+				{
+					s.Tick( 0.1f, true );
+				}
+			}
+
+			Assert.AreEqual( 0, s.RejectedCommands );
+		}
+
+		Assert.IsTrue( fired > 0 );
 	}
 
 	[TestMethod]
@@ -76,7 +123,6 @@ public class EmplacementSessionTests
 
 		Assert.AreEqual( EmplacementCheck.NotLand, built.TryPlace( EmplacementKind.AntiAir, water ) );
 		Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.AntiAir, cells[0] ) );
-		Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.Dummy, cells[1] ) );
 		Assert.IsFalse( built.IsComplete );
 		var ship = s.OwnShips[0].Origin;
 		var sea = s.Grid.AllCells.First( c => s.Grid.IsWater( c ) && !s.OwnShips.Any( p => p.Covers( c ) ) );
@@ -86,9 +132,9 @@ public class EmplacementSessionTests
 		Assert.IsTrue( built.IsComplete );
 		{
 			Assert.AreEqual( EmplacementCheck.TooMany, built.TryPlace( EmplacementKind.TorpedoNet, cells[2] ) );
-			Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.Dummy, cells[2] ), "moving is no other one" );
-			Assert.IsNull( built.At( cells[1] ) );
-			Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.Dummy, cells[1] ) );
+			Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.AntiAir, cells[1] ), "moving is no other one" );
+			Assert.IsNull( built.At( cells[0] ) );
+			Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.AntiAir, cells[0] ) );
 		}
 
 		Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.TorpedoNet, cells[0] ), "replaces what stands there" );
@@ -98,8 +144,7 @@ public class EmplacementSessionTests
 		Assert.IsFalse( built.Remove( EmplacementKind.TorpedoNet ) );
 		Assert.IsFalse( s.Ready() );
 		Assert.AreEqual( EmplacementCheck.Ok, built.TryPlace( EmplacementKind.TorpedoNet, cells[0] ) );
-		Assert.IsTrue( built.Remove( EmplacementKind.Dummy ) );
-		Assert.IsTrue( s.Ready(), "without the dummy" );
+		Assert.IsTrue( s.Ready() );
 		Assert.IsFalse( s.RandomizePlacement(), "locked" );
 	}
 
@@ -109,16 +154,16 @@ public class EmplacementSessionTests
 		var s = Session( 3, "archipelago" );
 		var ship = s.OwnShips[0];
 		s.Placement.Clear();
-		Assert.AreEqual( EmplacementCheck.Ok, s.Emplacements.TryPlace( EmplacementKind.Dummy, s.Grid.LandCells.First() ) );
 		foreach ( var kind in Emplacements.Choices )
 		{
 			s.Emplacements.Remove( kind );
 		}
 
 		Assert.AreEqual( EmplacementCheck.Ok, s.Emplacements.TryPlace( EmplacementKind.Mine, ship.Origin ) );
+		Assert.AreEqual( EmplacementCheck.Ok, s.Emplacements.TryPlace( EmplacementKind.AntiAir, s.Grid.LandCells.First() ) );
 		Assert.IsTrue( s.Placement.TryPlace( 0, ship.Origin, ship.Orientation ).IsValid );
 		Assert.IsNull( s.Emplacements.CellOf( EmplacementKind.Mine ) );
-		Assert.IsNotNull( s.Emplacements.CellOf( EmplacementKind.Dummy ) );
+		Assert.IsNotNull( s.Emplacements.CellOf( EmplacementKind.AntiAir ) );
 	}
 
 	[TestMethod]
@@ -150,11 +195,11 @@ public class EmplacementSessionTests
 		Assert.AreEqual( 1, feed.Entries[1].Attacker );
 
 		feed.AddOrder( new OrderGiven( 0, FleetOrder.Aimed( OrderKind.Broadside, at ), 4, 0, Array.Empty<Coord>() ) );
-		feed.Add( new ShotResolved( 0, 1, at, ShotResult.Destroyed( EmplacementKind.Dummy ), 5 ) );
+		feed.Add( new ShotResolved( 0, 1, at, ShotResult.Destroyed( EmplacementKind.AntiAir ), 5 ) );
 		feed.EndOrder();
 		Assert.AreEqual( 0, feed.Entries[2].Count, "no ship hit" );
 		Assert.AreEqual( ShotOutcome.Destroyed, feed.Entries[3].Outcome );
-		Assert.AreEqual( EmplacementKind.Dummy, feed.Entries[3].Emplacement );
+		Assert.AreEqual( EmplacementKind.AntiAir, feed.Entries[3].Emplacement );
 		Assert.IsFalse( feed.IsHit( 1, at ) );
 	}
 }

@@ -65,7 +65,7 @@ public static class ShipShowcaseTool
 		{
 			var f = part.Split( ':' );
 			var cls = f[0];
-			var len = cls switch { "carrier" => 5, "battleship" => 4, "destroyer" => 2, _ => 3 };
+			var len = cls switch { "carrier" => 5, "battleship" or "battlecruiser" => 4, "destroyer" => 2, _ => 3 };
 			placements.Add( (new ShipPlacement( new ShipClassId( cls ), new Coord( int.Parse( f[1] ), int.Parse( f[2] ) ), Orientation.Horizontal, len ), f.Length > 3 ? int.Parse( f[3] ) : 0) );
 		}
 

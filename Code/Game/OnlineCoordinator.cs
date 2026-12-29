@@ -26,6 +26,7 @@ public sealed class OnlineCoordinator
 	private readonly IRandomBytes _random;
 	private readonly bool _isHost;
 	private readonly Func<bool>? _allowDirectives;
+	private readonly Func<bool>? _peerMayUseTools;
 	private PlayerInfo _local;
 	private PlayerInfo? _guest;
 	private MatchSetup? _pendingSetup;
@@ -40,8 +41,10 @@ public sealed class OnlineCoordinator
 	/// <param name="content">Resolves rule set and map ids (the same content on both sides).</param>
 	/// <param name="random">Entropy for match ids, seeds, salts and nonces. Must be unpredictable in a real game.</param>
 	/// <param name="allowDirectives">Guest only: whether test directives from the host's setup are followed (never in a real match).</param>
-	public OnlineCoordinator( OnlineLink link, bool isHost, PlayerInfo local, IMatchContentSource content, IClock clock, IRandomBytes random, Func<bool>? allowDirectives = null )
+	/// <param name="peerMayUseTools">Whether the other player is the game's author, whose test tools are followed (ADR-0057). Null: never.</param>
+	public OnlineCoordinator( OnlineLink link, bool isHost, PlayerInfo local, IMatchContentSource content, IClock clock, IRandomBytes random, Func<bool>? allowDirectives = null, Func<bool>? peerMayUseTools = null )
 	{
+		_peerMayUseTools = peerMayUseTools;
 		_allowDirectives = allowDirectives;
 		_link = link;
 		_isHost = isHost;
@@ -67,6 +70,11 @@ public sealed class OnlineCoordinator
 
 	/// <summary>The other side sent something unusable (a setup we can't resolve); the player should leave the lobby.</summary>
 	public event Action<string>? Failed;
+
+	/// <summary>
+	/// The ships the local player chose last with a rule set (<see cref="MatchSetup.Ships"/>). They only fill the local placement and are never sent.
+	/// </summary>
+	public Func<string, string>? SavedShips { get; set; }
 
 	/// <summary>The session of the round in progress, or null.</summary>
 	public OnlineMatchSession? Current => _current;
@@ -211,6 +219,8 @@ public sealed class OnlineCoordinator
 			placementSeed = (placementSeed << 8) | b;
 		}
 
+		core.PeerMayUseTools = _peerMayUseTools;
+		resolved = resolved with { Source = resolved.Source with { Ships = SavedShips?.Invoke( resolved.Source.RuleSetId ) } };
 		_current = new OnlineMatchSession( core, resolved, _local, opponent, _clock, round & 0xFF, p => _link.Send( LinkPayload.Protocol, p ), placementSeed, directives );
 		return _current;
 	}

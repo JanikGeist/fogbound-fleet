@@ -27,6 +27,7 @@ public sealed partial class PlacementController
 			return;
 		}
 
+		ChoosingFor = null;
 		if ( HeldEmplacement == kind )
 		{
 			CancelHold();

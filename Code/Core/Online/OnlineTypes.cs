@@ -56,6 +56,9 @@ public sealed record PlacementStarted( double DeadlineSeconds ) : OnlineEvent;
 /// <summary>The placement timer ran out and the session placed (and committed) a random fleet for the local player.</summary>
 public sealed record FleetAutoPlaced( Fleet Fleet ) : OnlineEvent;
 
+/// <summary>The opponent let go of the local fleet's commitment: the local player places again.</summary>
+public sealed record FleetWithdrawn : OnlineEvent;
+
 /// <summary>An event of the local <see cref="Match"/> (turn started, shot resolved, …), in order.</summary>
 public sealed record MatchEventRaised( MatchEvent Event ) : OnlineEvent;
 

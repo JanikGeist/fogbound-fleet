@@ -18,6 +18,8 @@
 	"audio.callout.defeat": "Wir haben die Flotte verloren.",
 	"audio.callout.enemy_airstrike": "Feindliche Flugzeuge im Anflug!",
 	"audio.callout.enemy_broadside": "Feindliche Breitseite!",
+	"audio.callout.enemy_bracket": "Feindliches Gabelfeuer!",
+	"audio.callout.enemy_sonar": "Feindliches Sonar!",
 	"audio.callout.enemy_spotterplane": "Feindlicher Aufklärer über uns!",
 	"audio.callout.enemy_torpedo": "Torpedo im Wasser!",
 	"audio.callout.enemy_rapidfire": "Schnellfeuer, in Deckung!",
@@ -28,5 +30,10 @@
 	"audio.caption.anti_air": "[Flakfeuer]",
 	"audio.caption.torpedo_net": "[Torpedo explodiert im Netz]",
 	"audio.caption.listening_post": "[Sonarsignal]",
-	"audio.caption.mine": "[Seemine explodiert]"
+	"audio.caption.mine": "[Seemine explodiert]",
+	"audio.caption.jamming_station": "[Funkstörung]",
+	"audio.caption.coastal_battery": "[Sirene der Küstenbatterie]",
+	"audio.caption.decoy_hulk": "[Holz zersplittert]",
+	"audio.caption.sonar": "[Sonarimpuls]",
+	"audio.caption.sonar_echo": "[Sonarecho]"
 }

@@ -82,11 +82,32 @@ public static class SoundIds
 	/// <summary>A listening post: three pings with their echoes.</summary>
 	public const string ListeningPing = "sounds/battle/listening_ping.sound";
 
+	/// <summary>A frigate's sonar: one hard pulse ringing out.</summary>
+	public const string SonarPing = "sounds/battle/sonar_ping.sound";
+
+	/// <summary>The sonar pulse coming back from a ship.</summary>
+	public const string SonarEcho = "sounds/battle/sonar_echo.sound";
+
 	/// <summary>A sea mine going off.</summary>
 	public const string MineBlast = "sounds/battle/mine_blast.sound";
 
 	/// <summary>An emplacement blown up: blast, collapse, scrap.</summary>
 	public const string EmplacementDown = "sounds/battle/emplacement_down.sound";
+
+	/// <summary>A jamming station: static and a warbling carrier over the radio.</summary>
+	public const string Jamming = "sounds/battle/jamming.sound";
+
+	/// <summary>A coastal battery answers a broadside: its siren.</summary>
+	public const string BatteryAlarm = "sounds/battle/battery_alarm.sound";
+
+	/// <summary>A coastal battery turns its turret to the target.</summary>
+	public const string BatteryTraverse = "sounds/battle/battery_traverse.sound";
+
+	/// <summary>The gun of a coastal battery: heavier than any ship's.</summary>
+	public const string BatteryFire = "sounds/battle/battery_fire.sound";
+
+	/// <summary>A decoy hulk blown apart: dry timber, a dull blast, water.</summary>
+	public const string HulkDown = "sounds/battle/hulk_down.sound";
 
 	/// <summary>A shell into an island: a thud, and earth raining down.</summary>
 	public const string GroundHit = "sounds/battle/ground_hit.sound";

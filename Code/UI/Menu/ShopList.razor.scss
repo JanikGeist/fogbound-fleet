@@ -22,8 +22,10 @@ ShopList {
 		}
 	}
 
+	// Four in a row: seven side by side would be too small to tell apart.
 	.ship-row {
 		flex-direction: row;
+		flex-wrap: wrap;
 		gap: 8px;
 	}
 
@@ -44,9 +46,8 @@ ShopList {
 	}
 
 	.pick {
-		flex-grow: 1;
-		flex-basis: 0;
-		height: 62px;
+		width: 126px;
+		height: 46px;
 		padding: 6px;
 
 		.shape {

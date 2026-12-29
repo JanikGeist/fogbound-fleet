@@ -25,8 +25,10 @@ internal static class ShipAssets
 	private static (Vector3[] Muzzles, float SideLift)? Info( string classId ) => classId switch
 	{
 		"battleship" => (new Vector3[] { new( 2635, 0, 381 ), new( 1975, 0, 449 ) }, 10f), // the armour belt stands 9 proud
+		"battlecruiser" => (new Vector3[] { new( 2434, 0, 357 ), new( 1884, 0, 427 ) }, 9f), // armour belt, 8 proud
 		"carrier" => (new Vector3[] { new( 2882, 636, 426 ), new( 2882, -636, 426 ) }, 10f), // twin mounts port and starboard; armour belt
 		"cruiser" => (new Vector3[] { new( 1798, 0, 286 ), new( 1333, 0, 355 ) }, 7f),
+		"frigate" => (new Vector3[] { new( 1685, 0, 320 ) }, 7f), // one light gun; a rubbing strake along the forecastle
 		"destroyer" => (new Vector3[] { new( 1162, 0, 237 ), new( 882, 0, 303 ) }, 4f),
 		"submarine" => (new Vector3[] { new( 1350, 0, 195 ) }, 4f),
 		_ => null,

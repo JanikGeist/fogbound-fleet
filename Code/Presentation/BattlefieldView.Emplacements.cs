@@ -138,7 +138,7 @@ public sealed partial class BattlefieldView
 		var wanted = new List<Emplacement>();
 		foreach ( var e in _emplacements[MatchSession.AiSeat] )
 		{
-			var counters = (e.Kind, order) is (EmplacementKind.AntiAir, OrderKind.AirStrike or OrderKind.SpotterPlane ) or (EmplacementKind.TorpedoNet, OrderKind.Torpedo );
+			var counters = (e.Kind, order) is (EmplacementKind.AntiAir, OrderKind.AirStrike or OrderKind.SpotterPlane ) or (EmplacementKind.TorpedoNet, OrderKind.Torpedo ) or (EmplacementKind.CoastalBattery, OrderKind.Broadside or OrderKind.Bracket );
 			if ( e.Kind is { } kind && !e.Destroyed && (e.Cell == hovered || (counters && e.Reload == 0)) )
 			{
 				wanted.Add( new Emplacement( kind, e.Cell ) );
@@ -191,6 +191,10 @@ public sealed partial class BattlefieldView
 					BattleAudio.Current?.OrderCue( SoundIds.ListeningPing, at, role, ShotBeat.Miss );
 					CaptionBus.Show( CaptionKind.ListeningPost );
 					break;
+				case EmplacementKind.CoastalBattery:
+					BattleAudio.Current?.OrderCue( SoundIds.BatteryAlarm, at, role, ShotBeat.Miss );
+					CaptionBus.Show( CaptionKind.CoastalBattery );
+					break;
 				default:
 					Fx.Flash( at + new Vector3( 0, 0, 300f ), new Color( 1f, 0.8f, 0.4f ) * 6f, 2600f, 0.8f );
 					break;
@@ -198,7 +202,51 @@ public sealed partial class BattlefieldView
 		}
 
 		Show( acted.Defender, list );
+
+		// It turns to the area the broadside gave away: its own shot, at the start of the next turn, goes there.
+		if ( effects && acted.Acting.Any( e => e.Kind == EmplacementKind.CoastalBattery ) )
+		{
+			var attacker = 1 - acted.Defender;
+			BatteryOf( acted.Defender )?.AimAt( LitQuarter( attacker ) is { } quarter ? QuarterMiddle( ZoneOf( attacker ), quarter ) : ZoneOf( attacker ).WorldPosition );
+		}
+
 		EmplacementsPresented?.Invoke( acted );
+	}
+
+	/// <summary>The attacker's own jamming station silences the order just given, and shows itself with it.</summary>
+	internal void PresentJammed( int seat, Coord cell, bool effects )
+	{
+		var list = new List<ShownEmplacement>( _emplacements[seat] );
+		list.RemoveAll( s => s.Cell == cell );
+		list.Add( new ShownEmplacement( cell, EmplacementKind.JammingStation, false, Emplacements.ReloadOf( EmplacementKind.JammingStation ), true ) );
+		Show( seat, list );
+		if ( !effects )
+		{
+			return;
+		}
+
+		var at = StandOf( seat, cell );
+		Fx.Jam( at );
+		BattleAudio.Current?.OrderCue( SoundIds.Jamming, at, seat == MatchSession.HumanSeat ? ShotRole.Outgoing : ShotRole.Incoming, ShotBeat.Miss );
+		CaptionBus.Show( CaptionKind.JammingStation );
+		if ( _emplacementViews.TryGetValue( (seat, cell), out var view ) && view.IsValid() )
+		{
+			view.Jam( Fx );
+		}
+	}
+
+	/// <summary>The coastal battery of <paramref name="seat"/> as far as it is shown and stands; null for none. The enemy's shows once it has acted.</summary>
+	internal EmplacementView BatteryOf( int seat )
+	{
+		foreach ( var ((owner, _), view) in _emplacementViews )
+		{
+			if ( owner == seat && view.IsValid() && view.State is { Kind: EmplacementKind.CoastalBattery, Destroyed: false } )
+			{
+				return view;
+			}
+		}
+
+		return null;
 	}
 
 	private static ShownEmplacement Shown( Coord cell, EmplacementKind? kind, EmplacementSite site )
@@ -241,6 +289,11 @@ public sealed partial class BattlefieldView
 
 		foreach ( var old in _emplacements[seat].Except( states ) )
 		{
+			if ( _emplacementViews.TryGetValue( (seat, old.Cell), out var kept ) && kept.IsValid() && states.Any( s => s.Cell == old.Cell && kept.TryUpdate( s ) ) )
+			{
+				continue; // the same thing with another number on it
+			}
+
 			if ( _emplacementViews.Remove( (seat, old.Cell), out var view ) && view.IsValid() )
 			{
 				view.GameObject.Destroy();
@@ -249,6 +302,11 @@ public sealed partial class BattlefieldView
 
 		foreach ( var s in states.Except( _emplacements[seat] ) )
 		{
+			if ( _emplacementViews.TryGetValue( (seat, s.Cell), out var kept ) && kept.IsValid() )
+			{
+				continue;
+			}
+
 			_emplacementViews[(seat, s.Cell)] = EmplacementView.Create( _root, StandOf( seat, s.Cell ), FacingOf( seat ), s, null );
 		}
 
@@ -291,6 +349,7 @@ public sealed partial class BattlefieldView
 			foreach ( var c in _grid.AllCells )
 			{
 				if ( e.Kind == EmplacementKind.AntiAir ? Emplacements.InAntiAirRange( e.Cell, c )
+					: e.Kind == EmplacementKind.CoastalBattery ? Emplacements.InCoastalRange( e.Cell, c )
 					: e.Kind == EmplacementKind.TorpedoNet && Emplacements.InNet( _grid, islands, e.Cell, c ) )
 				{
 					cells.Add( c );

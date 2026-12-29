@@ -43,11 +43,94 @@ PlacementPanel {
 		position: absolute;
 		left: 24px;
 		top: 24px;
-		width: 270px;
+		bottom: 12px;
+		width: 330px;
 		flex-direction: column;
 
+		// The buttons always stay on the screen: if it gets tight, the list of emplacements gives way and scrolls.
+		.tray,
+		.actions,
+		.ready,
+		.hint {
+			flex-shrink: 0;
+		}
+
+		.defence-tray {
+			flex-shrink: 1;
+			min-height: 0;
+
+			.heading {
+				flex-shrink: 0;
+			}
+
+			.list {
+				position: relative;
+				flex-shrink: 1;
+				min-height: 0;
+			}
+
+			.rows {
+				flex-direction: column;
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-height: 0;
+				overflow-y: scroll;
+			}
+
+			// Shown by the panel's Tick when the list doesn't fit.
+			.bar {
+				display: none;
+				position: absolute; // in the card's padding, so the texts don't wrap differently with it
+				top: 0;
+				bottom: 0;
+				right: -11px;
+				width: 6px;
+				border-radius: 3px;
+				background-color: rgba(143, 163, 174, 0.25);
+
+				&.on {
+					display: flex;
+				}
+
+				.thumb {
+					position: absolute;
+					left: 0;
+					width: 6px;
+					border-radius: 3px;
+					background-color: $accent;
+				}
+			}
+
+			.more {
+				display: none;
+				flex-shrink: 0;
+				justify-content: center;
+				align-items: center;
+				gap: 6px;
+				margin-top: 6px;
+				font-size: 13px;
+				color: $accent;
+
+				&.on {
+					display: flex;
+				}
+
+				&.end {
+					opacity: 0;
+				}
+
+				i {
+					font-size: 18px;
+				}
+			}
+
+			.ship {
+				flex-shrink: 0;
+			}
+		}
+
 		.tray {
-			margin-bottom: 12px;
+			margin-bottom: 8px;
 
 			.heading {
 				@include heading;
@@ -76,8 +159,8 @@ PlacementPanel {
 				pointer-events: all;
 				cursor: pointer;
 				align-items: center;
-				padding: 6px 10px;
-				margin-bottom: 4px;
+				padding: 3px 10px;
+				margin-bottom: 3px;
 				border: 1px solid transparent;
 				border-radius: 4px;
 				background-color: rgba(20, 40, 52, 0.55);
@@ -102,9 +185,34 @@ PlacementPanel {
 					font-weight: 600;
 				}
 
+				// Opens the list of ships for this place.
+				.choose {
+					flex-shrink: 0;
+					width: 26px;
+					height: 30px;
+					align-items: center;
+					justify-content: center;
+					margin-left: 6px;
+					margin-right: -6px;
+					border-radius: 4px;
+					font-size: 24px;
+					color: $accent;
+
+					&:hover,
+					&.open {
+						background-color: rgba(60, 130, 160, 0.6);
+					}
+
+					&.none {
+						opacity: 0;
+						pointer-events: none;
+					}
+				}
+
 				// An emplacement: its name and what it does.
 				.text {
 					flex-grow: 1;
+					flex-shrink: 1;
 					flex-direction: column;
 
 					.does {
@@ -156,6 +264,7 @@ PlacementPanel {
 
 		.card {
 			@include card;
+			padding: 10px 16px;
 		}
 
 		.actions {
@@ -193,9 +302,133 @@ PlacementPanel {
 		}
 	}
 
+	// Every ship that fits a slot, beside the tray. The list scrolls once there are more than fit.
+	.choices {
+		@include card;
+		position: absolute;
+		left: 364px;
+		top: 24px;
+		width: 420px;
+		max-height: 80%;
+		background-color: rgba(10, 24, 32, 0.96); // it covers the grid, whose labels would show through
+		padding: 10px 12px;
+
+		.heading {
+			@include heading;
+			flex-shrink: 0;
+		}
+
+		.note {
+			flex-shrink: 0;
+			margin-bottom: 8px;
+			font-size: 13px;
+			color: $muted;
+		}
+
+		.ships {
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow-y: scroll;
+		}
+
+		.choice {
+			flex-shrink: 0;
+			align-items: center;
+			padding: 8px 10px;
+			margin-bottom: 4px;
+			border: 1px solid transparent;
+			border-radius: 4px;
+			background-color: rgba(20, 40, 52, 0.55);
+			cursor: pointer;
+
+			&:hover {
+				border-color: $accent;
+			}
+
+			&.current {
+				border-color: $accent;
+				background-color: rgba(60, 130, 160, 0.35);
+			}
+
+			&.taken {
+				opacity: 0.45;
+				cursor: default;
+
+				&:hover {
+					border-color: transparent;
+				}
+			}
+
+			.key {
+				width: 16px;
+				flex-shrink: 0;
+				font-size: 13px;
+				color: $muted;
+			}
+
+			.icon {
+				width: 36px;
+				height: 36px;
+				flex-shrink: 0;
+				margin-right: 12px;
+				background-size: contain;
+				background-repeat: no-repeat;
+				background-position: center;
+			}
+
+			.text {
+				flex-direction: column;
+				flex-grow: 1;
+				flex-shrink: 1;
+			}
+
+			.first {
+				align-items: center;
+				justify-content: space-between;
+			}
+
+			.name {
+				font-size: 16px;
+				font-weight: 600;
+			}
+
+			.order {
+				font-size: 13px;
+				color: $accent;
+			}
+
+			.does {
+				font-size: 13px;
+				color: $muted;
+			}
+
+			.mark {
+				width: 24px;
+				flex-shrink: 0;
+				justify-content: flex-end;
+				font-size: 14px;
+				color: $accent;
+			}
+		}
+	}
+
+	&.large-ui .choices {
+		left: 304px;
+	}
+
 	.actions.disabled {
 		opacity: 0.4;
 		pointer-events: none;
+	}
+
+	// Only 864 units high at a UI scale of 125 %: the emplacements scroll and a wide column would cover the grid.
+	&.large-ui .side {
+		width: 270px;
+
+		.defence-tray {
+			padding-bottom: 6px;
+		}
 	}
 
 	// Colour-blind palettes (GDD §13): the same informative colours from theme.scss; the root carries palette-<name>.

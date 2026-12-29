@@ -25,7 +25,11 @@
 					}
 				</div>
 			</div>
-			@if ( Online is { } online )
+			@if ( Director.Session.ToolsUsed )
+			{
+				<label class="verify">@Loc.T( "battle.online.tools" )</label>
+			}
+			else if ( Online is { } online )
 			{
 				<label class="verify @(online.Verified ? "ok" : "bad")">@VerifyText</label>
 				@if ( online.VerdictDisagrees )

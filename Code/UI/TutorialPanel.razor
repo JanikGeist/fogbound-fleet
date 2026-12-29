@@ -16,7 +16,7 @@
 		<label class="lesson-step">@((int)Guide.Shown + 1)/@TutorialGuide.StepCount</label>
 		<button class="page @(Guide.CanGoOn ? "" : "off")" tooltip=@Loc.T( "tutorial.next" ) onclick=@Next><i>chevron_right</i></button>
 	</div>
-	@if ( Parts.Length == 0 )
+	@if ( Parts.Length == 0 || Guide.Shown == TutorialStep.Ships )
 	{
 		<label class="lesson-text">@Loc.T( $"tutorial.{Name}" )</label>
 	}
@@ -83,12 +83,14 @@
 	internal static EmplacementKind[] KindsOf( TutorialStep step ) => step switch
 	{
 		TutorialStep.Shields => new[] { EmplacementKind.AntiAir, EmplacementKind.TorpedoNet },
-		TutorialStep.Traps => new[] { EmplacementKind.ListeningPost, EmplacementKind.Mine, EmplacementKind.Dummy },
+		TutorialStep.Traps => new[] { EmplacementKind.ListeningPost, EmplacementKind.Mine },
 		_ => Array.Empty<EmplacementKind>(),
 	};
 
 	/// <summary>The paragraphs of a card that explains several things, each with its heading.</summary>
-	private (string Heading, string Text)[] Parts => Guide.Shown == TutorialStep.Cooldowns
+	private (string Heading, string Text)[] Parts => Guide.Shown == TutorialStep.Ships
+		? new[] { OrderKind.Bracket, OrderKind.Sonar }.Select( k => ($"{Loc.Ship( FleetOrders.ClassOf( k ) )}: {BattlePanel.OrderName( k )}", Loc.T( $"tutorial.ships.{k.ToString().ToLowerInvariant()}" )) ).ToArray()
+		: Guide.Shown == TutorialStep.Cooldowns
 		? new[] { "pause", "cooldown", "faster" }.Select( id => (Loc.T( $"tutorial.wait.{id}.title" ), Loc.T( $"tutorial.wait.{id}" )) ).ToArray()
 		: KindsOf( Guide.Shown ).Select( k => (EmplacementView.NameOf( k ), Loc.T( $"tutorial.place.{k.ToString().ToLowerInvariant()}" )) ).ToArray();
 

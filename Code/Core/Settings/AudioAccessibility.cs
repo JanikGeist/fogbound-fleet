@@ -30,6 +30,21 @@ public enum CaptionKind
 
 	/// <summary>A sea mine goes off.</summary>
 	Mine = 7,
+
+	/// <summary>A jamming station drowns out an order.</summary>
+	JammingStation = 8,
+
+	/// <summary>The siren of a coastal battery.</summary>
+	CoastalBattery = 9,
+
+	/// <summary>A decoy hulk breaks up.</summary>
+	DecoyHulk = 10,
+
+	/// <summary>A frigate sends a sonar pulse.</summary>
+	Sonar = 11,
+
+	/// <summary>The pulse comes back from a ship.</summary>
+	SonarEcho = 12,
 }
 
 /// <summary>Token and display time of captions. Engine-free so the rules are unit tested.</summary>
@@ -45,6 +60,11 @@ public static class Captions
 		CaptionKind.TorpedoNet => "audio.caption.torpedo_net",
 		CaptionKind.ListeningPost => "audio.caption.listening_post",
 		CaptionKind.Mine => "audio.caption.mine",
+		CaptionKind.JammingStation => "audio.caption.jamming_station",
+		CaptionKind.CoastalBattery => "audio.caption.coastal_battery",
+		CaptionKind.DecoyHulk => "audio.caption.decoy_hulk",
+		CaptionKind.Sonar => "audio.caption.sonar",
+		CaptionKind.SonarEcho => "audio.caption.sonar_echo",
 		_ => "audio.caption.thunder",
 	};
 

@@ -2,6 +2,7 @@ using Schiffe.Core.Ai;
 using Schiffe.Core.Fairness;
 using Schiffe.Core.Match;
 using Schiffe.Core.Online;
+using Schiffe.Core.Orders;
 using Schiffe.Core.Rules;
 using Schiffe.Core.Util;
 using Schiffe.Game;
@@ -20,6 +21,7 @@ internal sealed class NetPair
 	public readonly List<OnlineMatchSession> GuestRounds = new();
 	public readonly DeterministicRng Loss;
 	public int LossPercent;
+	public readonly List<byte[]> HostFrames = new();
 	public bool Cut;
 
 	public NetPair( ulong seed = 1, int lossPercent = 0 )
@@ -43,7 +45,9 @@ internal sealed class NetPair
 	public void Step( float dt = 0.1f )
 	{
 		Clock.Advance( dt );
-		Carry( Host.Update( dt, true ), GuestLink );
+		var frames = Host.Update( dt, true );
+		HostFrames.AddRange( frames );
+		Carry( frames, GuestLink );
 		Carry( Guest.Update( dt, true ), HostLink );
 	}
 
@@ -107,6 +111,24 @@ public class OnlineMatchSessionTests
 	}
 
 	[TestMethod]
+	public void ReadyCanBeTakenBackWhileTheOpponentIsPlacing()
+	{
+		var net = Play( new MatchSetup { Seed = 11 }, new OnlineDirectives() );
+		var (host, guest) = (net.HostSession, net.GuestSession);
+		Assert.IsTrue( net.RunUntil( () => host.PlacementSecondsLeft is not null && guest.PlacementSecondsLeft is not null, 200 ) );
+		Assert.IsFalse( host.CanUnready );
+		Assert.IsTrue( host.Ready() );
+		Assert.IsTrue( net.RunUntil( () => guest.OpponentReady, 200 ) );
+		Assert.IsTrue( host.CanUnready && host.Unready() );
+		Assert.IsTrue( net.RunUntil( () => !host.LocalReady, 200 ), "unlocked" );
+		Assert.IsTrue( host.RandomizePlacement(), "can place again" );
+		Assert.IsFalse( guest.OpponentReady );
+		Assert.IsTrue( host.Ready() && guest.Ready() );
+		Assert.IsTrue( net.RunUntil( () => host.Phase == MatchPhase.Battle && guest.Phase == MatchPhase.Battle, 200 ) );
+		Assert.IsFalse( host.CanUnready || host.Unready() );
+	}
+
+	[TestMethod]
 	public void MatchSurvivesAHeavilyLossyTransport()
 	{
 		var net = Play( new MatchSetup { Seed = 5, RuleSetId = "salvo", MapId = "archipelago" }, Auto, 3, loss: 35 );
@@ -164,10 +186,7 @@ public class OnlineMatchSessionTests
 		// What the guest knows about the host (board 0) is what the host sees on its own side (board 1).
 		Assert.AreEqual( net.HostSession.BoardOf( 1 ).ShotsFired, guest.BoardOf( 0 ).ShotsFired );
 		Assert.AreEqual( net.HostSession.BoardOf( 0 ).ShotsFired, guest.BoardOf( 1 ).ShotsFired );
-		for ( var i = 0; i < guest.FinalEnemyFleet!.Count; i++ )
-		{
-			Assert.AreEqual( net.HostSession.OwnShips[i], guest.FinalEnemyFleet[i] );
-		}
+		CollectionAssert.AreEquivalent( net.HostSession.OwnShips.ToList(), guest.FinalEnemyFleet!.ToList() );
 	}
 
 	[TestMethod]
@@ -231,6 +250,106 @@ public class OnlineMatchSessionTests
 		Assert.IsTrue( net.RunUntil( () => net.HostRounds.Count == 2 && net.GuestRounds.Count == 2, 400 ), "a second round starts" );
 		Assert.AreNotEqual( host.Core.Config!.MatchId, net.HostSession.Core.Config!.MatchId );
 		Assert.IsTrue( net.RunUntil( () => net.GuestSession.Phase == MatchPhase.Placement && net.HostSession.Phase == MatchPhase.Placement, 200 ) );
+	}
+
+	private const string Chosen = "carrier,battlecruiser,frigate,submarine,destroyer";
+
+	private static string Ids( IEnumerable<Schiffe.Core.Fleets.ShipClassId> ids ) => string.Join( ',', ids.Select( i => i.Value ) );
+
+	/// <summary>The saved ships are in the tray, stay on this machine, are used by the timer too, and come back in the rematch.</summary>
+	[TestMethod]
+	public void TheSavedFleetIsPlacedAndNeverSentInTheSetup()
+	{
+		byte[] Setup( string ships )
+		{
+			var pair = new NetPair( 4 );
+			pair.Host.SavedShips = _ => ships;
+			pair.Host.StartMatch( new MatchSetup { Seed = 9, RuleSetId = "fleet_orders", Ships = ships }, new OnlineDirectives() );
+			for ( var i = 0; i < 100; i++ )
+			{
+				pair.Step();
+			}
+
+			Assert.AreEqual( MatchPhase.Placement, pair.GuestSession.Phase );
+			return pair.HostFrames.SelectMany( f => f ).ToArray();
+		}
+
+		var bytes = Setup( Chosen );
+		Assert.IsTrue( bytes.Length > 0 );
+		CollectionAssert.AreEqual( Setup( "" ), bytes );
+
+		var net = new NetPair( 4 );
+		var asked = new List<string>();
+		net.Host.SavedShips = id =>
+		{
+			asked.Add( id );
+			return Chosen;
+		};
+		net.Host.StartMatch( new MatchSetup { Seed = 9, RuleSetId = "fleet_orders" }, new OnlineDirectives() );
+		Assert.IsTrue( net.RunUntil( () => net.GuestRounds.Count == 1 && net.HostRounds.Count == 1, 200 ) );
+		var (host, guest) = (net.HostSession, net.GuestSession);
+		Assert.AreEqual( "fleet_orders", asked.Single() );
+		Assert.IsTrue( host.Rules.ChooseShips && guest.Rules.ChooseShips );
+		Assert.AreEqual( Chosen, Ids( host.Placement.Classes.Select( c => c.Id ) ) );
+		Assert.AreEqual( "carrier,battleship,cruiser,submarine,destroyer", Ids( guest.Placement.Classes.Select( c => c.Id ) ) );
+		Assert.IsTrue( net.RunUntil( () => host.Phase == MatchPhase.Battle && guest.Phase == MatchPhase.Battle, 1500 ), "the timer placed both fleets" );
+		Assert.AreEqual( Chosen, Ids( host.OwnShips.Select( s => s.ClassId ) ) );
+		CollectionAssert.AreEquivalent( new[] { OrderKind.AirStrike, OrderKind.Bracket, OrderKind.Sonar, OrderKind.Torpedo, OrderKind.RapidFire }, host.Orders.Select( o => o.Kind ).ToList() );
+		CollectionAssert.AreEquivalent( new[] { OrderKind.AirStrike, OrderKind.Broadside, OrderKind.SpotterPlane, OrderKind.Torpedo, OrderKind.RapidFire }, guest.Orders.Select( o => o.Kind ).ToList() );
+
+		guest.Forfeit();
+		Assert.IsTrue( net.RunUntil( () => BothFinished( net ), 200 ) );
+		Assert.IsTrue( host.RequestRematch() && guest.RequestRematch() );
+		Assert.IsTrue( net.RunUntil( () => net.HostRounds.Count == 2, 400 ) );
+		Assert.AreEqual( Chosen, Ids( net.HostSession.Placement.Classes.Select( c => c.Id ) ) );
+	}
+
+	[TestMethod]
+	public void OtherShipsAfterTakingReadyBackHaveTheirOwnOrders()
+	{
+		var net = Play( new MatchSetup { Seed = 11, RuleSetId = "fleet_orders" }, new OnlineDirectives() );
+		var (host, guest) = (net.HostSession, net.GuestSession);
+		Assert.IsTrue( net.RunUntil( () => host.PlacementSecondsLeft is not null, 200 ) );
+		Assert.IsTrue( host.Ready() );
+		Assert.IsTrue( host.Orders.Any( o => o.Kind == OrderKind.Broadside ) || host.Orders.Count == 0 );
+		Assert.IsTrue( net.RunUntil( () => host.CanUnready, 200 ) && host.Unready() );
+		Assert.IsTrue( net.RunUntil( () => !host.LocalReady, 200 ) );
+		Assert.IsTrue( host.Placement.Choose( 1, RuleSetPresets.Battlecruiser ) );
+		Assert.IsTrue( host.RandomizePlacement() && host.Ready() && guest.Ready() );
+		Assert.IsTrue( net.RunUntil( () => host.Phase == MatchPhase.Battle, 200 ) );
+		Assert.IsTrue( host.Orders.Any( o => o.Kind == OrderKind.Bracket ) && host.Orders.All( o => o.Kind != OrderKind.Broadside ) );
+	}
+
+	/// <summary>Automated sides choose their ships; both see the pings of either side with themselves on seat 0.</summary>
+	[TestMethod]
+	public void SonarAndBracketAreShownInTheLocalView()
+	{
+		int pings = 0, brackets = 0;
+		for ( ulong seed = 1; seed <= 12; seed++ )
+		{
+			var net = Play( new MatchSetup { Seed = seed, RuleSetId = "fleet_orders" }, new OnlineDirectives { AutoPlay = AiDifficulty.Hard }, seed );
+			var (host, guest) = (net.HostSession, net.GuestSession);
+			var events = new[] { new List<MatchEvent>(), new List<MatchEvent>() };
+			host.EventRaised += events[0].Add;
+			guest.EventRaised += events[1].Add;
+			Assert.IsTrue( net.RunUntil( () => BothFinished( net ) ), "match did not finish" );
+			Assert.IsTrue( host.Verified && guest.Verified, host.Result!.Detail + guest.Result!.Detail );
+			var (own, theirs) = (events[0].OfType<SonarResolved>().ToList(), events[1].OfType<SonarResolved>().ToList());
+			CollectionAssert.AreEqual( own.Select( e => 1 - e.Attacker ).ToList(), theirs.Select( e => e.Attacker ).ToList() );
+			Assert.IsTrue( own.All( e => e.Defender == 1 - e.Attacker ) );
+			for ( var i = 0; i < 2; i++ )
+			{
+				foreach ( var order in events[i].OfType<OrderGiven>().Where( o => o.Attacker == 0 ) )
+				{
+					Assert.IsTrue( (i == 0 ? host : guest).OwnShips.Any( s => s.ClassId == FleetOrders.ClassOf( order.Order.Kind ) ) );
+				}
+			}
+
+			pings += own.Count;
+			brackets += events[0].OfType<OrderGiven>().Count( o => o.Order.Kind == OrderKind.Bracket );
+		}
+
+		Assert.IsTrue( pings > 0 && brackets > 0, $"pings {pings}, brackets {brackets}" );
 	}
 
 	[TestMethod]

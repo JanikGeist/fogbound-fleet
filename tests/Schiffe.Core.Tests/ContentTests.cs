@@ -84,11 +84,10 @@ public class ContentTests
 	private static List<(string Id, int Width, int Height, string Mask, GridShape Shape)> AllMaps() => Files( "smap" ).Select( LoadMap ).ToList();
 
 	[TestMethod]
-	public void ShipAssets_MatchTheClassesOfTheClassicFleet()
+	public void ShipAssets_MatchTheShipClasses()
 	{
 		var ships = Files( "ship" ).Select( f => LoadShip( Path.GetRelativePath( Path.Combine( AssetsRoot, "Assets" ), f ).Replace( '\\', '/' ) ) ).ToList();
-		var expected = new[] { RuleSetPresets.Carrier, RuleSetPresets.Battleship, RuleSetPresets.Cruiser, RuleSetPresets.Submarine, RuleSetPresets.Destroyer };
-		CollectionAssert.AreEquivalent( expected, ships );
+		CollectionAssert.AreEquivalent( RuleSetPresets.Classes.ToList(), ships );
 	}
 
 	[TestMethod]
@@ -217,7 +216,7 @@ public class ContentTests
 			tokens.AddRange( Files( ext ).Select( f => Read( f ).GetProperty( "NameToken" ).GetString()! ) );
 		}
 
-		Assert.AreEqual( 15, tokens.Count, "5 ships + 4 rule sets + 6 maps" );
+		Assert.AreEqual( 17, tokens.Count, "7 ships + 4 rule sets + 6 maps" );
 		tokens.AddRange( Files( "rules" ).Select( f => $"rules.{Read( f ).GetProperty( "Id" ).GetString()}.desc" ) ); // the setup's tooltips
 		foreach ( var lang in new[] { "en", "de" } )
 		{

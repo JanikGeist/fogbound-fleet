@@ -5,7 +5,7 @@ using Schiffe.Core.Progress;
 namespace Schiffe.Game;
 
 /// <summary>
-/// What the player wears besides ship paint: a title, a victory effect and an own flag. Saved with each change (<c>loadout.json</c> in
+/// What the player brings besides ship paint: a title, a victory effect, an own flag and the ships chosen last. Saved with each change (<c>loadout.json</c> in
 /// <c>FileSystem.Data</c>). Reading a choice leaves out what the player does not own.
 /// </summary>
 public static class Loadout
@@ -15,6 +15,7 @@ public static class Loadout
 	private static string _title;
 	private static string _effect;
 	private static FlagDesign _flag;
+	private static string _ships;
 
 	/// <summary>Goes up with every change, for UI hashes.</summary>
 	public static int Version { get; private set; }
@@ -47,6 +48,19 @@ public static class Loadout
 			if ( FlagDesign.TryParse( value?.Encode(), out var flag ) )
 			{
 				Change( () => _flag = flag );
+			}
+		}
+	}
+
+	/// <summary>The ships chosen last, by rule set (<see cref="SavedFleets"/>).</summary>
+	public static string Ships
+	{
+		get => Read( ref _ships );
+		set
+		{
+			if ( Ships != value )
+			{
+				Change( () => _ships = value );
 			}
 		}
 	}
@@ -87,7 +101,7 @@ public static class Loadout
 		Version++;
 		try
 		{
-			FileSystem.Data.WriteAllText( File, new JsonObject { ["title"] = _title, ["effect"] = _effect, ["flag"] = _flag.Encode() }.ToJsonString() );
+			FileSystem.Data.WriteAllText( File, new JsonObject { ["title"] = _title, ["effect"] = _effect, ["flag"] = _flag.Encode(), ["ships"] = _ships }.ToJsonString() );
 		}
 		catch ( System.Exception e )
 		{
@@ -97,7 +111,7 @@ public static class Loadout
 
 	private static void Load()
 	{
-		(_title, _effect, _flag) = ("", "", FlagDesign.Default);
+		(_title, _effect, _flag, _ships) = ("", "", FlagDesign.Default, "");
 		try
 		{
 			if ( FileSystem.Data.FileExists( File ) && JsonNode.Parse( FileSystem.Data.ReadAllText( File ) ) is JsonObject o )
@@ -106,6 +120,7 @@ public static class Loadout
 				_title = Rewards.Sanitize( Text( "title" ), RewardKind.Title );
 				_effect = Rewards.Sanitize( Text( "effect" ), RewardKind.Effect );
 				_flag = Parse( Text( "flag" ) );
+				_ships = Text( "ships" );
 			}
 		}
 		catch ( System.Exception e )

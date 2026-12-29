@@ -46,7 +46,9 @@ public sealed class MatchNet : Component
 	public OnlineCoordinator Begin( IMatchContentSource content )
 	{
 		_link = new OnlineLink( EngineClock.Instance );
-		Coordinator = new OnlineCoordinator( _link, Networking.IsHost, OnlineLobby.LocalPlayer, content, EngineClock.Instance, new EngineRandomBytes(), () => OnlineDebug.Allowed );
+		Coordinator = new OnlineCoordinator( _link, Networking.IsHost, OnlineLobby.LocalPlayer, content, EngineClock.Instance, new EngineRandomBytes(), () => OnlineDebug.Allowed,
+			() => Peer is { } peer && AdminAccess.Is( (long)peer.SteamId ) );
+		Coordinator.SavedShips = ruleSet => SavedFleets.For( Loadout.Ships, ruleSet );
 		Coordinator.ReportReceived += bytes => GuestReport = System.Text.Encoding.UTF8.GetString( bytes );
 		_peerSeen = Peer is not null;
 		return Coordinator;

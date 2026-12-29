@@ -122,6 +122,27 @@ public interface IMatchSession
 	/// <summary>Advances the match by <paramref name="dt"/> seconds; <paramref name="presentationIdle"/> is false while shots are shown.</summary>
 	void Tick( float dt, bool presentationIdle );
 
+	/// <summary>True once a test tool was used: the match doesn't count (ADR-0057).</summary>
+	bool ToolsUsed { get; }
+
+	/// <summary>True while <see cref="UseTool"/> can work: between two moves, of either player.</summary>
+	bool CanUseTools { get; }
+
+	/// <summary>Uses a test tool on a side (local view). The caller has checked that the player may (<c>AdminAccess</c>). False if nothing happened.</summary>
+	bool UseTool( AdminAction action, int seat, Coord? cell = null );
+
+	/// <summary>Test tool: the enemy's fleet and emplacements while the match runs. Online the first call asks for them; null until they arrive.</summary>
+	(IReadOnlyList<ShipPlacement> Ships, IReadOnlyList<Emplacement> Emplacements)? LookAtEnemy();
+
+	/// <summary>Test tool: whether <see cref="MoveEnemyShip"/> would work.</summary>
+	bool CanMoveEnemyShip( int index, Coord origin, Orientation orientation );
+
+	/// <summary>Test tool: moves an enemy ship that was not hit yet. False if it can't lie there.</summary>
+	bool MoveEnemyShip( int index, Coord origin, Orientation orientation );
+
+	/// <summary>Test tool: ends the match with <paramref name="winner"/>. False if that doesn't work now.</summary>
+	bool EndNow( int winner );
+
 	/// <summary>State only an online match has (names, timers, connection, verification); null offline.</summary>
 	OnlineMatchSession? Online { get; }
 }

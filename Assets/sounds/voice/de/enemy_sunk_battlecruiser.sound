@@ -1,0 +1,1 @@
+{"UI":true,"Volume":"1","Pitch":"1,1","SelectionMode":"RandomExclusive","Sounds":["sounds/voice/de/enemy_sunk_battlecruiser_01.vsnd","sounds/voice/de/enemy_sunk_battlecruiser_02.vsnd"],"OcclusionEnabled":false,"ReverbEnabled":false,"AirAbsorption":false,"DistanceAttenuation":false,"Distance":100000,"DefaultMixer":{"Name":"Voice"},"__references":[],"__version":1}

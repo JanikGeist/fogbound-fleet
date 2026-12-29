@@ -1,6 +1,9 @@
 {
 	"credits.title": "Credits",
 	"credits.none_yet": "None yet.",
+	"credits.privacy.title": "Privacy",
+	"credits.privacy.playing": "While you play, the game publishes your Steam ID, your Steam name, when you last played and whether you are in the menu, against the AI or online. It does so even if you appear offline on Steam. Anyone can look this up in the s&box database. The entry stays there until you play again on another day.",
+	"credits.privacy.tools": "The developer uses this to see who is playing, and can change a player's anchors, unlocks and stats. These changes are public too. In an online match the developer can use test tools and see your fleet. The game then shows a note, and the match does not count.",
 	"credits.section.code": "Code",
 	"credits.code.rights": "Fogbound Fleet. All rights reserved.",
 	"credits.section.engine": "Engine",
@@ -12,7 +15,7 @@
 	"credits.section.audio": "Audio",
 	"credits.audio.voices": "Radio callouts: generated voices of invented speakers (Qwen team, Apache License 2.0)",
 	"credits.audio.music": "Music: \"Lost Frontier\", \"Heart of Nowhere\", \"The Descent\", \"Consort for Brass\", \"Greta Sting\" (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0. Volume adjusted.",
-	"credits.audio.sonniss": "Sound effects and ambience: our mixes of recordings by 3maze, Airborne Sound, Alexander Kopeikin, BlueZone, Soundrangers, The Sound Pack Tree and West Wolf (Sonniss GDC bundle licence)",
+	"credits.audio.sonniss": "Sound effects and ambience: our mixes of recordings by 3maze, Airborne Sound, Alexander Kopeikin, BlueZone, CFry, Double Trouble Audio, Pole Position, Soundrangers, The Sound Pack Tree and West Wolf (Sonniss GDC bundle licence)",
 	"credits.audio.campfire": "Ship fires: \"Campfire sound ambience\" (Wikimedia Commons). Licensed under Creative Commons: By Attribution 3.0, creativecommons.org/licenses/by/3.0. Pitched, filtered, mixed and looped.",
 	"credits.audio.fireworks": "Victory fireworks: public-domain recordings by stephan and ezwa",
 	"credits.section.fonts": "Fonts"

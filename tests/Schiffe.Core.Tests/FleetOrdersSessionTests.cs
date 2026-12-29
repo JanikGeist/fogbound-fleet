@@ -3,6 +3,7 @@ using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
 using Schiffe.Core.Orders;
+using Schiffe.Core.Rules;
 using Schiffe.Game;
 using MatchSetup = Schiffe.Game.MatchSetup;
 
@@ -72,7 +73,7 @@ public class FleetOrdersSessionTests
 		var s = Session( 1 );
 		Assert.IsTrue( s.Ready() );
 		Assert.IsTrue( s.Orders.All( o => o.State == OrderState.Locked ) );
-		CollectionAssert.AreEqual( FleetOrders.All, s.Orders.Select( o => o.Kind ).ToArray() );
+		CollectionAssert.AreEqual( FleetOrders.Of( RuleSetPresets.FleetOrders() ), s.Orders.Select( o => o.Kind ).ToArray() );
 		Assert.IsFalse( s.RequestOrder( FleetOrder.Aimed( OrderKind.Broadside, new Coord( 4, 4 ) ) ) );
 
 		s = Unlocked( 1 );

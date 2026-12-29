@@ -93,14 +93,14 @@ public sealed class BattleAudio : Component
 	/// <summary>
 	/// Muzzle blast at <paramref name="from"/>, by the gun of the firing ship (<paramref name="shipClass"/> is the model class key, null for
 	/// the enemy's hidden ships: they get the neutral medium voice). The enemy's muzzle is soft: it sits behind its fog.
-	/// A shell of an <paramref name="order"/> isn't called out.
+	/// A shell of an <paramref name="order"/> isn't called out. A coastal <paramref name="battery"/> has a gun of its own; the enemy's has shown itself.
 	/// </summary>
-	public void Fire( Vector3 from, CinematicsMode mode, ShotRole role = ShotRole.Outgoing, string shipClass = null, bool order = false )
+	public void Fire( Vector3 from, CinematicsMode mode, ShotRole role = ShotRole.Outgoing, string shipClass = null, bool order = false, bool battery = false )
 	{
 		if ( mode != CinematicsMode.Off )
 		{
 			var gun = ShotMix.GunFor( role == ShotRole.Outgoing ? shipClass : null );
-			Play( $"fire {gun}", FireId( gun ), from, AudioMixers.Battle, ShotMix.Volume( role, ShotBeat.Fire ) );
+			Play( battery ? "fire battery" : $"fire {gun}", battery ? SoundIds.BatteryFire : FireId( gun ), from, AudioMixers.Battle, ShotMix.Volume( role, ShotBeat.Fire ) );
 			if ( role == ShotRole.Incoming )
 			{
 				if ( !order )
@@ -143,10 +143,10 @@ public sealed class BattleAudio : Component
 	/// <summary>
 	/// The impact and result of a shot at <paramref name="at"/>: the water thump for a miss, the crunch for a hit, a hit then the sinking
 	/// beats for a sinking (the whole sequence sound when cinematics are Off). Then the radio callout.
-	/// A shell on an island (<paramref name="land"/>) throws up earth instead of water; a destroyed <paramref name="emplacement"/> collapses, except for a dummy: canvas and laths.
+	/// A shell on an island (<paramref name="land"/>) throws up earth instead of water; a destroyed emplacement collapses.
 	/// During an <paramref name="order"/> only a sinking is called out.
 	/// </summary>
-	public void Result( Vector3 at, ShotOutcome outcome, CinematicsMode mode, ShotRole role = ShotRole.Outgoing, ShipClassId? sunkClass = null, bool land = false, EmplacementKind? emplacement = null, bool order = false )
+	public void Result( Vector3 at, ShotOutcome outcome, CinematicsMode mode, ShotRole role = ShotRole.Outgoing, ShipClassId? sunkClass = null, bool land = false, bool order = false )
 	{
 		StopFlights();
 		Duck( 0.55f, 0.5f );
@@ -156,7 +156,12 @@ public sealed class BattleAudio : Component
 				Play( land ? "ground" : "miss", land ? SoundIds.GroundHit : SoundIds.Miss, at, AudioMixers.Battle, ShotMix.Volume( role, ShotBeat.Miss ) );
 				break;
 			case ShotOutcome.Destroyed:
-				Play( "emplacement", emplacement == EmplacementKind.Dummy ? SoundIds.GroundHit : SoundIds.EmplacementDown, at, AudioMixers.Battle, ShotMix.Volume( role, ShotBeat.Hit ) );
+				Play( "emplacement", land ? SoundIds.EmplacementDown : SoundIds.HulkDown, at, AudioMixers.Battle, ShotMix.Volume( role, ShotBeat.Hit ) );
+				if ( !land )
+				{
+					CaptionBus.Show( CaptionKind.DecoyHulk );
+				}
+
 				break;
 			case ShotOutcome.Mine:
 				Play( "mine", SoundIds.MineBlast, at, AudioMixers.Battle, ShotMix.Volume( role, ShotBeat.Hit ) );

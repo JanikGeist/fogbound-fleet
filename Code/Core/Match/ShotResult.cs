@@ -18,7 +18,7 @@ public enum ShotOutcome
 	/// <summary>The shot sank a ship.</summary>
 	Sunk = 2,
 
-	/// <summary>The shot destroyed an emplacement on land. It unlocks the orders like a ship hit, but shortens no cooldown.</summary>
+	/// <summary>The shot destroyed an emplacement on land, or a decoy hulk in open water. On land it unlocks the orders like a ship hit; it shortens no cooldown.</summary>
 	Destroyed = 3,
 
 	/// <summary>The shot set off a mine in open water. It unlocks the orders like a ship hit, but shortens no cooldown and delays the shooter's orders (<see cref="Schiffe.Core.Orders.Emplacements.MineDelay"/>).</summary>

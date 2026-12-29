@@ -5,6 +5,7 @@ using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
 using Schiffe.Core.Orders;
+using Schiffe.Core.Rules;
 
 namespace Schiffe.Game;
 
@@ -14,7 +15,7 @@ namespace Schiffe.Game;
 /// <param name="Outcome">Public outcome (a sink the rules don't announce is a plain hit).</param>
 /// <param name="SunkClass">Class of the sunk ship, if the rules reveal it.</param>
 /// <param name="Order">The fleet order this line is about, or null for a shot. Its hits are counted in the one line; only a sinking or a destroyed emplacement gets a line of its own.</param>
-/// <param name="Count">Hits of the order so far; for a spotter plane the ship cells it found, -1 until it reported, <see cref="BattleFeed.ShotDown"/> if it never will.</param>
+/// <param name="Count">Hits of the order so far; for a spotter plane the ship cells it found, for a sonar the cells to the nearest ship or <see cref="BattleFeed.Silent"/>, -1 until it reported, <see cref="BattleFeed.ShotDown"/> if it never will.</param>
 /// <param name="Emplacement">The emplacement of <paramref name="Attacker"/> that acted against an order, or with <see cref="ShotOutcome.Destroyed"/> the one that was shelled; null for every other line.</param>
 public sealed record FeedEntry( int Attacker, Coord Target, ShotOutcome Outcome, ShipClassId? SunkClass, OrderKind? Order = null, int Count = 0,
 	EmplacementKind? Emplacement = null );
@@ -29,10 +30,14 @@ public sealed class BattleFeed
 	/// <summary><see cref="FeedEntry.Count"/> of a spotter plane that was shot down.</summary>
 	public const int ShotDown = -2;
 
+	/// <summary><see cref="FeedEntry.Count"/> of a sonar that heard nothing.</summary>
+	public const int Silent = -3;
+
 	private readonly List<FeedEntry> _entries = new();
 	private readonly List<ShipClassId>[] _sunk = { new(), new() };
 	private readonly HashSet<Coord>[] _hits = { new(), new() };
 	private readonly Dictionary<ShipClassId, int>[] _quarters = { new(), new() };
+	private readonly List<ShipClassId>[] _seen = { new(), new() };
 	private readonly int[] _afloat;
 	private int _openOrder = -1;
 
@@ -58,6 +63,42 @@ public sealed class BattleFeed
 	/// <summary>Classes of a seat's ships known to be sunk (empty when the rules reveal nothing).</summary>
 	public IReadOnlyList<ShipClassId> SunkClasses( int seat ) => _sunk[seat];
 
+	/// <summary>
+	/// A seat's fleet as the other player knows it, one entry per ship. With chosen ships (<see cref="RuleSet.ChooseShips"/>) a class is null until its
+	/// ship has given an order or sunk; the lengths are always known.
+	/// </summary>
+	public IReadOnlyList<(ShipClassId? Class, int Length, bool Sunk)> KnownFleet( int seat, RuleSet rules )
+	{
+		var sunk = new List<ShipClassId>( _sunk[seat] );
+		var open = new List<ShipClassId>( sunk ); // named, but not in a row yet
+		foreach ( var ship in _seen[seat] )
+		{
+			if ( !open.Contains( ship ) )
+			{
+				open.Add( ship );
+			}
+		}
+
+		var rows = new List<(ShipClassId?, int, bool)>();
+		foreach ( var def in rules.ExpandFleet() )
+		{
+			ShipClassId? known = def.Id;
+			if ( rules.HasChoice( def.Length ) )
+			{
+				var at = open.FindIndex( id => rules.FindClass( id )?.Length == def.Length );
+				known = at < 0 ? null : open[at];
+				if ( at >= 0 )
+				{
+					open.RemoveAt( at );
+				}
+			}
+
+			rows.Add( (known, def.Length, known is { } id && sunk.Remove( id )) );
+		}
+
+		return rows;
+	}
+
 	/// <summary>True if a cell of a seat's side has been hit.</summary>
 	public bool IsHit( int seat, Coord cell ) => _hits[seat].Contains( cell );
 
@@ -69,9 +110,20 @@ public sealed class BattleFeed
 	{
 		_openOrder = _entries.Count;
 		_entries.Add( new FeedEntry( order.Attacker, order.Order.Aim, ShotOutcome.Miss, null, order.Order.Kind, -1 ) );
+		var ship = FleetOrders.ClassOf( order.Order.Kind );
+		if ( !_seen[order.Attacker].Contains( ship ) )
+		{
+			_seen[order.Attacker].Add( ship );
+		}
+
 		if ( order.Quarter is { } quarter )
 		{
-			_quarters[order.Attacker][FleetOrders.ClassOf( order.Order.Kind )] = quarter;
+			_quarters[order.Attacker][ship] = quarter;
+		}
+
+		if ( order.Jammer is { } jammer )
+		{
+			_entries.Add( new FeedEntry( order.Attacker, jammer, ShotOutcome.Miss, null, Emplacement: EmplacementKind.JammingStation ) );
 		}
 
 		Version++;
@@ -104,6 +156,9 @@ public sealed class BattleFeed
 		EndOrder();
 	}
 
+	/// <summary>Records what a sonar heard: cells to the nearest ship, null for nothing.</summary>
+	public void AddSonar( int? distance ) => AddScan( distance ?? Silent );
+
 	/// <summary>The order has been shown; the next shot gets its own line again.</summary>
 	public void EndOrder()
 	{
@@ -113,6 +168,40 @@ public sealed class BattleFeed
 		}
 
 		_openOrder = -1;
+		Version++;
+	}
+
+	/// <summary>A test tool changed a side (ADR-0057): takes over what <paramref name="board"/> now says about it. The log keeps its lines.</summary>
+	public void Correct( AdminCommand command, TargetBoard board )
+	{
+		var seat = command.Seat;
+		_afloat[seat] = command.Action switch
+		{
+			AdminAction.ResetSide => Total,
+			AdminAction.Repair or AdminAction.Shell => command.ShipsAfloat,
+			_ => _afloat[seat],
+		};
+		_sunk[seat].Clear();
+		_sunk[seat].AddRange( board.SunkClasses );
+		_hits[seat].Clear();
+		foreach ( var c in board.Shape.WaterCells )
+		{
+			if ( board.StateAt( c ) is CellState.Hit or CellState.Sunk )
+			{
+				_hits[seat].Add( c );
+			}
+		}
+
+		if ( command.Action == AdminAction.ResetSide )
+		{
+			_quarters[seat].Clear();
+			_seen[seat].Clear();
+		}
+		else if ( command is { Action: AdminAction.ForgetArea, Ship: { } moved } )
+		{
+			_quarters[seat].Remove( moved );
+		}
+
 		Version++;
 	}
 

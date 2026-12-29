@@ -41,6 +41,8 @@
 	"controls.place.rotate": "Rotate",
 	"controls.place.cycle.keys": "Tab",
 	"controls.place.cycle": "Next ship",
+	"controls.place.swap.keys": "X",
+	"controls.place.swap": "Choose another ship (Fleet Orders against the AI)",
 	"controls.place.move.keys": "Arrow keys",
 	"controls.place.move": "Move with the keyboard",
 	"controls.place.confirm.keys": "Enter",
@@ -53,6 +55,8 @@
 	"controls.place.cancel": "Put the held ship back",
 	"controls.general.menu.keys": "Esc · Menu button",
 	"controls.general.menu": "Pause menu",
+	"controls.general.chat.keys": "T",
+	"controls.general.chat": "Chat (online)",
 	"controls.hint.more": "All controls: Menu › Controls",
 	"controls.hint.ok": "Got it",
 	"controls.section.orders": "Fleet Orders",
@@ -71,5 +75,5 @@
 	"controls.orders.scan.keys": "Spotter plane",
 	"controls.orders.scan": "Counts ship cells, then you still fire. The mark disappears, so remember it.",
 	"controls.orders.emplacements.keys": "Emplacements",
-	"controls.orders.emplacements": "On island maps, pick two that hinder enemy orders, plus a free dummy. One shot destroys one."
+	"controls.orders.emplacements": "On island maps, pick two that hinder enemy orders. One shot destroys one."
 }

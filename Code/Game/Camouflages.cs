@@ -63,10 +63,16 @@ public static class Camouflages
 		new( "compass_rose", new[] { "chart_room" } ),
 		new( "orca", new[] { "black_and_white" } ),
 		new( "manta", new[] { "reef_night" } ),
+		new( "tiger", new[] { "bengal", "white_tiger" } ),
+		new( "wildfire", new[] { "ember" } ),
+		new( "echo_sounder", new[] { "phosphor", "amber_scope" } ),
+		new( "frigatebird", new[] { "courtship" } ),
+		new( "tartan", new[] { "highland" } ),
+		new( "stained_glass", new[] { "rose_window" } ),
 	};
 
-	/// <summary>Ship classes in menu order.</summary>
-	public static IReadOnlyList<string> ShipClasses { get; } = new[] { "carrier", "battleship", "cruiser", "submarine", "destroyer" };
+	/// <summary>Ship classes in menu order. The place also picks a class's row in the pattern tables (CamoMath, ship_paint.shader), so new ones go to the end.</summary>
+	public static IReadOnlyList<string> ShipClasses { get; } = new[] { "carrier", "battleship", "cruiser", "submarine", "destroyer", "battlecruiser", "frigate" };
 
 	/// <summary>Plain steel, what a new fleet wears.</summary>
 	public static ShipPaint Default => new( All[0].Id, All[0].Colours[0] );

@@ -51,8 +51,11 @@ public static class OrderTiming
 	/// <summary>Seconds a spotter plane needs for its one lap around the scanned area; the count shows at the end.</summary>
 	public static float Scan( CinematicsMode mode ) => 3.2f * ShotTiming.Scale( mode );
 
-	/// <summary>Seconds between two guns of a broadside or a rapid fire.</summary>
-	public static float Stagger( OrderKind kind, CinematicsMode mode ) => (kind == OrderKind.RapidFire ? 0.25f : 0.1f) * ShotTiming.Scale( mode );
+	/// <summary>Seconds from the ping of a sonar until its answer shows.</summary>
+	public static float Listen( CinematicsMode mode ) => 1.4f * ShotTiming.Scale( mode );
+
+	/// <summary>Seconds between two guns of a broadside, a rapid fire or a bracket, whose shells can be followed outwards.</summary>
+	public static float Stagger( OrderKind kind, CinematicsMode mode ) => (kind switch { OrderKind.RapidFire => 0.25f, OrderKind.Bracket => 0.22f, _ => 0.1f }) * ShotTiming.Scale( mode );
 
 	/// <summary>
 	/// Seconds from the order until the cell <paramref name="index"/> cells from the edge is hit: a bomb lands or the torpedo gets there.
@@ -74,6 +77,7 @@ public static class OrderTiming
 	{
 		OrderKind.AirStrike or OrderKind.Torpedo => Arrival( kind, Math.Max( 0, cells - 1 ), mode ) + ShotTiming.Impact( mode ),
 		OrderKind.SpotterPlane => Launch( kind, mode ) + Scan( mode ) + ShotTiming.Impact( mode ),
+		OrderKind.Sonar => Listen( mode ) + ShotTiming.Impact( mode ),
 		_ => ShotTiming.Fire( mode ) + ShotTiming.Flight( mode, 60000f ) + (Stagger( kind, mode ) * Math.Max( 0, cells - 1 )) + ShotTiming.Impact( mode ),
 	};
 }

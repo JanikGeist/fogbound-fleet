@@ -38,9 +38,13 @@ public sealed class HardAi : AiStrategyBase
 			return null;
 		}
 
-		return pick.Kind == OrderKind.RapidFire
-			? FleetOrder.Rapid( [.. ChooseSalvo( board, rules, rng, OrderPattern.RapidShots( pick.Strength, board ) )] )
-			: OrderPlanner.BestAim( pick.Kind, pick.Strength, board, HitChances( board, rules ), rng );
+		return pick.Kind switch
+		{
+			OrderKind.RapidFire => FleetOrder.Rapid( [.. ChooseSalvo( board, rules, rng, OrderPattern.RapidShots( pick.Strength, board ) )] ),
+			OrderKind.Bracket => OrderPlanner.BestBracket( pick.Strength, board, b => HitChances( b, rules ), rng ),
+			OrderKind.Sonar => OrderPlanner.BestPing( pick.Strength, board, HitChances( board, rules ), rng ),
+			_ => OrderPlanner.BestAim( pick.Kind, pick.Strength, board, HitChances( board, rules ), rng ),
+		};
 	}
 
 	/// <inheritdoc />
@@ -123,7 +127,7 @@ public sealed class HardAi : AiStrategyBase
 		}
 
 		// Scans can prove cells empty (blocked) or ships (as good as a hit).
-		if ( board.SpottedAreas.Count > 0 )
+		if ( board.IsScouted )
 		{
 			for ( var i = 0; i < kind.Length; i++ )
 			{
@@ -165,7 +169,43 @@ public sealed class HardAi : AiStrategyBase
 		}
 
 		ScaleToScans( board, rules, density );
+		ScaleToEchoes( board, rules, density );
 		return density;
+	}
+
+	// One of the cells an echo came from holds a ship: raises their weight by what that rules out. Not while a hit is open, finishing it comes first.
+	private static void ScaleToEchoes( TargetBoard board, RuleSet rules, double[] density )
+	{
+		if ( board.Echoes.Count == 0 || board.UnresolvedHits > 0 )
+		{
+			return;
+		}
+
+		foreach ( var echo in board.Echoes )
+		{
+			var open = board.OpenIn( echo );
+			var sum = 0.0;
+			foreach ( var c in board.Shape.WaterCells )
+			{
+				sum += board.CanTarget( c ) ? density[board.Shape.IndexOf( c )] : 0;
+			}
+
+			if ( open.Count == 0 || sum <= 0 )
+			{
+				continue;
+			}
+
+			var none = 1.0;
+			foreach ( var c in open )
+			{
+				none *= 1 - System.Math.Min( 0.98, density[board.Shape.IndexOf( c )] / sum * ShipCellsLeft( board, rules ) );
+			}
+
+			foreach ( var c in open )
+			{
+				density[board.Shape.IndexOf( c )] *= none < 1 ? System.Math.Min( 20, 1 / (1 - none) ) : 1;
+			}
+		}
 	}
 
 	/// <summary>Chance per cell index that an unshot cell holds a ship: the density scaled to the ship cells still afloat.</summary>
@@ -196,7 +236,7 @@ public sealed class HardAi : AiStrategyBase
 		foreach ( var area in board.SpottedAreas )
 		{
 			var (ships, unshot) = board.LeftIn( area );
-			if ( ships == 0 || ships >= unshot )
+			if ( ships == 0 || (ships >= unshot && !board.HulkPossible) )
 			{
 				continue; // already certain, handled cell by cell
 			}

@@ -292,6 +292,84 @@ public sealed class ShotFx
 		Flash( at + (Vector3.Up * 400f), new Color( 0.5f, 1f, 0.9f ) * 5f, 3000f, 1f );
 	}
 
+	/// <summary>A jamming station drowns out the radio: quick short rings over the water, crowded where a listening post's ping is calm.</summary>
+	public void Jam( Vector3 at )
+	{
+		var water = at.WithZ( 0f );
+		for ( var i = 0; i < 9; i++ )
+		{
+			RingWave.Spawn( _root, water, 700f, i % 3 == 0 ? 8200f : 4600f, 1.3f, new Color( 2.6f, 1.9f, 0.7f, i % 3 == 0 ? 1f : 0.6f ), i * 0.32f );
+		}
+	}
+
+	/// <summary>An electric spark: a blue-white wink that throws a few glowing beads.</summary>
+	public void Spark( Vector3 at )
+	{
+		Vfx.Spawn( _root, "Spark", at, new Vfx.Spec
+		{
+			LifeMin = 0.07f,
+			LifeMax = 0.16f,
+			Size = 300f,
+			AlphaCurve = new[] { (0f, 1f), (1f, 0f) },
+			Colors = new[] { new Color( 0.7f, 0.88f, 1f ) * Vfx.LightStrength },
+			Additive = true,
+			Burst = 2,
+			Radius = 15f,
+			Max = 3,
+		} );
+		Vfx.Spawn( _root, "Spark beads", at, new Vfx.Spec
+		{
+			LifeMin = 0.25f,
+			LifeMax = 0.5f,
+			Size = 38f,
+			AlphaCurve = new[] { (0f, 1f), (0.6f, 0.9f), (1f, 0f) },
+			Colors = new[] { new Color( 0.8f, 0.92f, 1f ), new Color( 1f, 0.75f, 0.4f ) },
+			Additive = true,
+			Speed = 650f,
+			Push = new Vector3( 0, 0, -900f ),
+			Burst = 7,
+			Radius = 10f,
+			Max = 10,
+		} );
+		Flash( at, new Color( 0.6f, 0.8f, 1f ) * 3f, 1500f, 0.14f );
+	}
+
+	/// <summary>The decoy hulk blown apart: planks fly, dust of dry timber hangs over the foam.</summary>
+	public void Splinters( Vector3 at )
+	{
+		Vfx.Spawn( _root, "Planks", at + (Vector3.Up * 160f), new Vfx.Spec
+		{
+			LifeMin = 1f,
+			LifeMax = 1.9f,
+			Size = 90f,
+			AlphaCurve = new[] { (0f, 1f), (0.85f, 1f), (1f, 0f) },
+			Colors = new[] { new Color( 0.42f, 0.31f, 0.2f ), new Color( 0.26f, 0.19f, 0.13f ) },
+			Speed = 1900f,
+			Push = new Vector3( 0, 0, -1500f ),
+			Burst = 34,
+			Radius = 170f,
+			Max = 44,
+			Cone = 50f,
+			Stretch = true,
+			StretchSeconds = 0.12f,
+		} );
+		Vfx.Spawn( _root, "Timber dust", at + (Vector3.Up * 200f), new Vfx.Spec
+		{
+			LifeMin = 1.4f,
+			LifeMax = 2.6f,
+			Size = 620f,
+			SizeCurve = new[] { (0f, 0.4f), (1f, 2f) },
+			AlphaCurve = new[] { (0f, 0f), (0.15f, 0.5f), (1f, 0f) },
+			Colors = new[] { new Color( 0.55f, 0.46f, 0.34f ) },
+			Speed = 520f,
+			Push = new Vector3( 90f, 40f, 130f ),
+			Damping = 1.2f,
+			Burst = 12,
+			Radius = 230f,
+			Max = 16,
+		} );
+	}
+
 	/// <summary>One glowing round of an anti-air gun.</summary>
 	public void Tracer( Vector3 from, Vector3 to ) => TracerRound.Spawn( _root, from, to );
 

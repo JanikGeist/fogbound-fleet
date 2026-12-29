@@ -25,12 +25,14 @@ public static class MessageCodec
 	private const int MaxFleetEntries = 16;
 	private const int MaxTimerSeconds = 3600;
 	private const int NoQuarter = Orders.Quarters.Count;
+	private const int NothingHeard = 255;
 
 	private enum Tag : byte
 	{
 		Hello = 1, Config, FleetCommitment, CoinCommit, CoinReveal, Fire, Answer, FinalReveal,
 		Verdict, Forfeit, RematchRequest, RematchAccept, Ping, TimeoutNotice, Order, ScanAnswer,
-		DefenceAnswer, AreaAnswer,
+		DefenceAnswer, AreaAnswer, FleetWithdraw, FleetWithdrawAccepted, Admin,
+		AdminSeen, AdminRefused, FleetShown, SonarAnswer,
 	}
 
 	/// <summary>Encodes a message.</summary>
@@ -133,6 +135,12 @@ public static class MessageCodec
 			case Forfeit:
 				w.U8( (byte)Tag.Forfeit );
 				break;
+			case FleetWithdraw:
+				w.U8( (byte)Tag.FleetWithdraw );
+				break;
+			case FleetWithdrawAccepted:
+				w.U8( (byte)Tag.FleetWithdrawAccepted );
+				break;
 			case RematchRequest:
 				w.U8( (byte)Tag.RematchRequest );
 				break;
@@ -158,6 +166,13 @@ public static class MessageCodec
 				w.U8( m.Order.Rotation );
 				w.U8( m.Strength );
 				w.U8( m.Quarter ?? NoQuarter );
+				w.U8( m.Jammer is null ? 0 : 1 );
+				if ( m.Jammer is { } jammer )
+				{
+					w.I32( jammer.X );
+					w.I32( jammer.Y );
+				}
+
 				w.U8( m.Order.Targets.Length );
 				foreach ( var c in m.Order.Targets )
 				{
@@ -177,6 +192,15 @@ public static class MessageCodec
 				}
 
 				break;
+			case SonarAnswer m:
+				w.U8( (byte)Tag.SonarAnswer );
+				w.U8( m.Distances.Count );
+				foreach ( var d in m.Distances )
+				{
+					w.U8( d == -1 ? NothingHeard : d );
+				}
+
+				break;
 			case DefenceAnswer m:
 				w.U8( (byte)Tag.DefenceAnswer );
 				WriteEmplacements( w, m.Acting );
@@ -184,6 +208,36 @@ public static class MessageCodec
 			case AreaAnswer m:
 				w.U8( (byte)Tag.AreaAnswer );
 				w.U8( m.Area );
+				break;
+			case AdminMessage m:
+				w.U8( (byte)Tag.Admin );
+				w.I32( m.Moves );
+				WriteAdmin( w, m.Command );
+				w.U8( m.Move is null ? 0 : 1 );
+				if ( m.Move is { } move )
+				{
+					w.U8( move.Index );
+					w.I32( move.Origin.X );
+					w.I32( move.Origin.Y );
+					w.U8( (int)move.Orientation );
+				}
+
+				break;
+			case AdminSeen:
+				w.U8( (byte)Tag.AdminSeen );
+				break;
+			case AdminRefused:
+				w.U8( (byte)Tag.AdminRefused );
+				break;
+			case FleetShown m:
+				w.U8( (byte)Tag.FleetShown );
+				w.U8( m.Ships.Count );
+				foreach ( var s in m.Ships )
+				{
+					w.Blob( s.ToCanonicalBytes() );
+				}
+
+				WriteEmplacements( w, m.Emplacements );
 				break;
 			default:
 				throw new ArgumentException( "unknown message type", nameof( message ) );
@@ -241,6 +295,10 @@ public static class MessageCodec
 					return new FleetCommitmentMessage( list, r.Bool() ? new Commitment( r.Raw( Sha256.HashSize ) ) : null );
 				}
 
+			case Tag.FleetWithdraw:
+				return new FleetWithdraw();
+			case Tag.FleetWithdrawAccepted:
+				return new FleetWithdrawAccepted();
 			case Tag.CoinCommit:
 				return new CoinTossCommit( new Commitment( r.Raw( Sha256.HashSize ) ) );
 			case Tag.CoinReveal:
@@ -323,24 +381,25 @@ public static class MessageCodec
 			case Tag.Order:
 				{
 					var turn = r.I32();
-					var kind = (OrderKind)r.Limited( (int)OrderKind.RapidFire );
+					var kind = (OrderKind)r.Limited( (int)OrderKind.Sonar );
 					var aim = ReadCoord( r );
 					var rotation = r.Limited( 3 );
 					var strength = r.U8();
 					var quarter = r.Limited( NoQuarter );
+					Coord? jammer = r.Bool() ? ReadCoord( r ) : null;
 					var targets = new Coord[r.Count( OnlineProtocol.MaxShips )];
 					for ( var i = 0; i < targets.Length; i++ )
 					{
 						targets[i] = ReadCoord( r );
 					}
 
-					return new OrderMessage( turn, new FleetOrder( kind, aim, rotation, targets ), strength, quarter == NoQuarter ? null : quarter );
+					return new OrderMessage( turn, new FleetOrder( kind, aim, rotation, targets ), strength, quarter == NoQuarter ? null : quarter, jammer );
 				}
 
 			case Tag.ScanAnswer:
 				{
 					var found = r.U8();
-					var sites = new Coord[r.Count( Emplacements.Total )];
+					var sites = new Coord[r.Count( Emplacements.PerSide )];
 					for ( var i = 0; i < sites.Length; i++ )
 					{
 						sites[i] = ReadCoord( r );
@@ -349,13 +408,96 @@ public static class MessageCodec
 					return new ScanAnswer( found, sites );
 				}
 
+			case Tag.SonarAnswer:
+				{
+					var distances = new int[r.Count( OnlineProtocol.MaxShips )];
+					for ( var i = 0; i < distances.Length; i++ )
+					{
+						distances[i] = r.U8() is var d && d == NothingHeard ? -1 : d;
+					}
+
+					return new SonarAnswer( distances );
+				}
+
 			case Tag.DefenceAnswer:
 				return new DefenceAnswer( ReadEmplacements( r ) );
 			case Tag.AreaAnswer:
 				return new AreaAnswer( r.Limited( NoQuarter - 1 ) );
+			case Tag.Admin:
+				return new AdminMessage( r.I32(), ReadAdmin( r ), r.Bool() ? new ShipMove( r.U8(), ReadCoord( r ), (Orientation)r.Limited( (int)Orientation.Vertical ) ) : null );
+			case Tag.AdminSeen:
+				return new AdminSeen();
+			case Tag.AdminRefused:
+				return new AdminRefused();
+			case Tag.FleetShown:
+				var shown = new ShipPlacement[r.Count( OnlineProtocol.MaxShips )];
+				for ( var i = 0; i < shown.Length; i++ )
+				{
+					shown[i] = ShipPlacement.TryFromCanonicalBytes( r.Blob(), out var ship ) && ship is not null ? ship : throw new MalformedException();
+				}
+
+				return new FleetShown( shown, ReadEmplacements( r ) );
 			default:
 				throw new MalformedException();
 		}
+	}
+
+	private static void WriteAdmin( Writer w, AdminCommand c )
+	{
+		w.U8( c.Seat );
+		w.U8( (int)c.Action );
+		w.U8( c.ShipsAfloat );
+		var cells = c.Cells ?? Array.Empty<Coord>();
+		w.U8( cells.Length );
+		foreach ( var cell in cells )
+		{
+			w.I32( cell.X );
+			w.I32( cell.Y );
+		}
+
+		w.Str( c.Ship?.Value ?? "" );
+		w.U8( c.Result is null ? 0 : 1 );
+		if ( c.Result is { } r )
+		{
+			w.U8( (int)r.Outcome );
+			w.Str( r.SunkClass?.Value ?? "" );
+			w.Blob( r.SunkPlacement?.ToCanonicalBytes() ?? Array.Empty<byte>() );
+			w.U8( r.Emplacement is null ? 0 : 1 );
+			if ( r.Emplacement is { } kind )
+			{
+				w.U8( (int)kind );
+			}
+		}
+	}
+
+	private static AdminCommand ReadAdmin( Reader r )
+	{
+		var seat = r.Limited( 1 );
+		var action = (AdminAction)r.Limited( (int)AdminAction.Defeat );
+		var afloat = r.U8();
+		var cells = new Coord[r.Count( OnlineProtocol.MaxShips )];
+		for ( var i = 0; i < cells.Length; i++ )
+		{
+			cells[i] = ReadCoord( r );
+		}
+
+		ShipClassId? ship = r.Str( false ) is { Length: > 0 } id ? new ShipClassId( id ) : null;
+		ShotResult? result = null;
+		if ( r.Bool() )
+		{
+			var outcome = (ShotOutcome)r.Limited( (int)ShotOutcome.Mine );
+			ShipClassId? sunk = r.Str( false ) is { Length: > 0 } cls ? new ShipClassId( cls ) : null;
+			var bytes = r.Blob();
+			ShipPlacement? placement = null;
+			if ( bytes.Length > 0 && !ShipPlacement.TryFromCanonicalBytes( bytes, out placement ) )
+			{
+				throw new MalformedException();
+			}
+
+			result = new ShotResult( outcome, sunk, placement, r.Bool() ? ReadKind( r ) : null );
+		}
+
+		return new AdminCommand( seat, action, cells.Length == 0 ? null : cells, result, afloat, ship );
 	}
 
 	private static Coord ReadCoord( Reader r )
@@ -383,7 +525,7 @@ public static class MessageCodec
 
 	private static Emplacement[] ReadEmplacements( Reader r )
 	{
-		var list = new Emplacement[r.Count( Emplacements.Total )];
+		var list = new Emplacement[r.Count( Emplacements.PerSide )];
 		for ( var i = 0; i < list.Length; i++ )
 		{
 			list[i] = new Emplacement( ReadKind( r ), ReadCoord( r ) );
@@ -392,7 +534,7 @@ public static class MessageCodec
 		return list;
 	}
 
-	private static EmplacementKind ReadKind( Reader r ) => (EmplacementKind)r.Limited( (int)EmplacementKind.Mine );
+	private static EmplacementKind ReadKind( Reader r ) => (EmplacementKind)r.Limited( (int)EmplacementKind.DecoyHulk );
 
 	private static void WriteReveal( Writer w, int index, byte[] bytes, Salt salt )
 	{
@@ -428,6 +570,7 @@ public static class MessageCodec
 		w.I32( rules.PlacementTimerSeconds ?? 0 );
 		w.U8( rules.FleetOrders ? 1 : 0 );
 		w.U8( rules.Emplacements ? 1 : 0 );
+		w.U8( rules.ChooseShips ? 1 : 0 );
 	}
 
 	private static RuleSet ReadRules( Reader r )
@@ -456,6 +599,7 @@ public static class MessageCodec
 		rules.PlacementTimerSeconds = r.Timer();
 		rules.FleetOrders = r.Bool();
 		rules.Emplacements = r.Bool();
+		rules.ChooseShips = r.Bool();
 		return rules;
 	}
 

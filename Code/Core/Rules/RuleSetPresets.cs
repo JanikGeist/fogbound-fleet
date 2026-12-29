@@ -23,6 +23,15 @@ public static class RuleSetPresets
 	/// <summary>Destroyer, length 2.</summary>
 	public static ShipClassDef Destroyer => new( "destroyer", 2 );
 
+	/// <summary>Battlecruiser, length 4. Only in a chosen fleet (<see cref="RuleSet.ChooseShips"/>).</summary>
+	public static ShipClassDef Battlecruiser => new( "battlecruiser", 4 );
+
+	/// <summary>Frigate, length 3. Only in a chosen fleet (<see cref="RuleSet.ChooseShips"/>).</summary>
+	public static ShipClassDef Frigate => new( "frigate", 3 );
+
+	/// <summary>Every ship class there is, the longest first.</summary>
+	public static IReadOnlyList<ShipClassDef> Classes => new[] { Carrier, Battleship, Battlecruiser, Cruiser, Submarine, Frigate, Destroyer };
+
 	/// <summary>Ids of all shipped presets.</summary>
 	public static IReadOnlyList<string> AllIds { get; } = new[] { "classic", "full_fleet", "salvo", "fleet_orders" };
 

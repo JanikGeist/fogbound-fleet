@@ -148,9 +148,20 @@ public static class PlacementValidator
 		return MatchesComposition( rules, fleet ) ? PlacementResult.Ok : new PlacementResult( PlacementError.WrongComposition );
 	}
 
-	/// <summary>True if the fleet has exactly the ship classes and counts of the rule set.</summary>
+	/// <summary>True if the fleet has exactly the ship classes and counts of the rule set, or is one a player may choose.</summary>
 	public static bool MatchesComposition( RuleSet rules, Fleet fleet )
 	{
+		if ( rules.ChooseShips )
+		{
+			var ships = new List<ShipClassDef>();
+			foreach ( var s in fleet.Ships )
+			{
+				ships.Add( new ShipClassDef( s.ClassId, s.Length ) );
+			}
+
+			return rules.IsLegalFleet( ships );
+		}
+
 		var counts = new Dictionary<ShipClassId, int>();
 		foreach ( var s in fleet.Ships )
 		{

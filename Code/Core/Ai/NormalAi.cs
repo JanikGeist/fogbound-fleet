@@ -30,14 +30,28 @@ public sealed class NormalAi : AiStrategyBase
 			return FleetOrder.Rapid( [.. ChooseSalvo( board, rules, rng, OrderPattern.RapidShots( pick.Strength, board ) )] );
 		}
 
+		if ( pick.Kind == OrderKind.Bracket )
+		{
+			return OrderPlanner.BestBracket( pick.Strength, board, Values, rng );
+		}
+
+		var values = Values( board );
+		return pick.Kind == OrderKind.Sonar ? OrderPlanner.BestPing( pick.Strength, board, values, rng ) : OrderPlanner.BestAim( pick.Kind, pick.Strength, board, values, rng );
+
+		double[] Values( TargetBoard b ) => Interest( b, pick.Kind is OrderKind.Broadside or OrderKind.Bracket );
+	}
+
+	// A rough chance per cell: any unknown one a little, for close-in orders those beside an open hit much more.
+	private static double[] Interest( TargetBoard board, bool closeIn )
+	{
 		var value = new double[board.Shape.CellCount];
-		var follow = pick.Kind == OrderKind.Broadside && board.UnresolvedHits > 0 ? FollowUp( board, new HashSet<Coord>() ) : new List<Coord>();
+		var follow = closeIn && board.UnresolvedHits > 0 ? FollowUp( board, new HashSet<Coord>() ) : new List<Coord>();
 		foreach ( var c in UnknownCells( board ) )
 		{
 			value[board.Shape.IndexOf( c )] = follow.Contains( c ) ? 0.5 : 0.05;
 		}
 
-		return OrderPlanner.BestAim( pick.Kind, pick.Strength, board, value, rng );
+		return value;
 	}
 
 	/// <inheritdoc />
@@ -116,7 +130,7 @@ public sealed class NormalAi : AiStrategyBase
 	/// <summary>What the scans leave worth shooting: certain ships first, then areas with ships left, never cells known to be empty.</summary>
 	private static List<Coord> Scouted( TargetBoard board, List<Coord> unknown )
 	{
-		if ( board.SpottedAreas.Count == 0 )
+		if ( !board.IsScouted )
 		{
 			return unknown;
 		}
@@ -135,6 +149,11 @@ public sealed class NormalAi : AiStrategyBase
 			{
 				inside.AddRange( open.FindAll( c => System.Array.IndexOf( area.Cells, c ) >= 0 && !inside.Contains( c ) ) );
 			}
+		}
+
+		foreach ( var echo in board.Echoes )
+		{
+			inside.AddRange( board.OpenIn( echo ).FindAll( c => !inside.Contains( c ) ) );
 		}
 
 		return inside.Count > 0 ? inside : open.Count > 0 ? open : unknown;

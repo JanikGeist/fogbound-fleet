@@ -4,6 +4,7 @@ using System;
 using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
 using Schiffe.Core.Match;
+using Schiffe.Core.Rules;
 
 namespace Schiffe.Core.Orders;
 
@@ -24,23 +25,32 @@ public enum OrderKind
 
 	/// <summary>Destroyer: several free shots.</summary>
 	RapidFire = 4,
+
+	/// <summary>Battlecruiser: shells walk outwards from a cell on both sides until they miss.</summary>
+	Bracket = 5,
+
+	/// <summary>Frigate: says how far away the nearest ship is from the pinged cell. It takes the turn's shot.</summary>
+	Sonar = 6,
 }
 
 /// <summary>
 /// An order as the player gives it. <paramref name="Aim"/> and <paramref name="Rotation"/> place the pattern of every order except
-/// <see cref="OrderKind.RapidFire"/>, which names its cells in <paramref name="Targets"/>.
+/// <see cref="OrderKind.RapidFire"/> and <see cref="OrderKind.Sonar"/>, which name their cells in <paramref name="Targets"/>.
 /// </summary>
 /// <param name="Kind">Which order.</param>
 /// <param name="Aim">The aimed cell. For air strike and torpedo only its row (or column) counts.</param>
 /// <param name="Rotation">0–3. For air strike and torpedo the edge it comes from: west, north, east, south.</param>
-/// <param name="Targets">Cells of a rapid fire in firing order, otherwise empty.</param>
+/// <param name="Targets">Cells of a rapid fire in firing order or of a sonar, otherwise empty.</param>
 public sealed record FleetOrder( OrderKind Kind, Coord Aim, int Rotation, Coord[] Targets )
 {
-	/// <summary>An aimed order (everything but rapid fire).</summary>
+	/// <summary>An aimed order (everything but rapid fire and sonar).</summary>
 	public static FleetOrder Aimed( OrderKind kind, Coord aim, int rotation = 0 ) => new( kind, aim, rotation, Array.Empty<Coord>() );
 
 	/// <summary>A rapid fire on the given cells.</summary>
 	public static FleetOrder Rapid( params Coord[] targets ) => new( OrderKind.RapidFire, targets.Length > 0 ? targets[0] : default, 0, targets );
+
+	/// <summary>A sonar order with pings at the given cells.</summary>
+	public static FleetOrder Ping( params Coord[] targets ) => new( OrderKind.Sonar, targets.Length > 0 ? targets[0] : default, 0, targets );
 }
 
 /// <summary>An order a seat could give right now and how strong it would be.</summary>
@@ -69,8 +79,41 @@ public enum SpottedState
 /// <summary>Fixed facts about the orders.</summary>
 public static class FleetOrders
 {
-	/// <summary>All orders, in the order of the order bar (keys 1 to 5).</summary>
-	public static OrderKind[] All => new[] { OrderKind.AirStrike, OrderKind.Broadside, OrderKind.SpotterPlane, OrderKind.Torpedo, OrderKind.RapidFire };
+	/// <summary>All orders, those of ships only a chosen fleet has (<see cref="RuleSet.ChooseShips"/>) last.</summary>
+	public static OrderKind[] All => new[]
+	{
+		OrderKind.AirStrike, OrderKind.Broadside, OrderKind.SpotterPlane, OrderKind.Torpedo, OrderKind.RapidFire, OrderKind.Bracket, OrderKind.Sonar,
+	};
+
+	/// <summary>The orders of the rule set's standard fleet, in the order of the order bar (keys 1 to 5).</summary>
+	public static OrderKind[] Of( RuleSet rules ) => Array.FindAll( All, kind => rules.Fleet.Exists( e => e.Class.Id == ClassOf( kind ) ) );
+
+	/// <summary>The orders these ships give, in their order.</summary>
+	public static OrderKind[] Of( IEnumerable<ShipClassId> ships )
+	{
+		var kinds = new List<OrderKind>();
+		foreach ( var ship in ships )
+		{
+			if ( OrderOf( ship ) is { } kind )
+			{
+				kinds.Add( kind );
+			}
+		}
+
+		return kinds.ToArray();
+	}
+
+	/// <summary>The orders a fleet gives, in the order of its ships.</summary>
+	public static OrderKind[] Of( Fleet fleet )
+	{
+		var ids = new List<ShipClassId>();
+		foreach ( var ship in fleet.Ships )
+		{
+			ids.Add( ship.ClassId );
+		}
+
+		return Of( ids );
+	}
 
 	/// <summary>
 	/// Turns a fleet has to play without any order after giving one. Nothing shortens it: without this pause five ships would take turns and
@@ -84,7 +127,7 @@ public static class FleetOrders
 	/// </summary>
 	public static int CooldownOf( OrderKind kind ) => kind is OrderKind.AirStrike or OrderKind.RapidFire ? 12 : 8;
 
-	/// <summary>No order ever covers fewer cells than this (unless the grid ends).</summary>
+	/// <summary>No order but the sonar ever covers fewer cells than this (unless the grid ends or a bracket misses on both sides).</summary>
 	public const int MinCells = 3;
 
 	/// <summary>The class that gives an order.</summary>
@@ -95,6 +138,8 @@ public static class FleetOrders
 		OrderKind.SpotterPlane => "cruiser",
 		OrderKind.Torpedo => "submarine",
 		OrderKind.RapidFire => "destroyer",
+		OrderKind.Bracket => "battlecruiser",
+		OrderKind.Sonar => "frigate",
 		_ => throw new ArgumentOutOfRangeException( nameof( kind ) ),
 	} );
 
@@ -116,7 +161,7 @@ public static class FleetOrders
 	public static bool RevealsQuarter( OrderKind kind ) => kind != OrderKind.RapidFire;
 
 	/// <summary>True for a value of the enum (records and network input).</summary>
-	public static bool IsKnown( OrderKind kind ) => kind is >= OrderKind.AirStrike and <= OrderKind.RapidFire;
+	public static bool IsKnown( OrderKind kind ) => kind is >= OrderKind.AirStrike and <= OrderKind.Sonar;
 }
 
 /// <summary>
@@ -214,6 +259,8 @@ public static class OrderRequirements
 		OrderKind.Broadside => 4,
 		OrderKind.SpotterPlane => 3,
 		OrderKind.Torpedo => 3,
+		OrderKind.Bracket => 4,
+		OrderKind.Sonar => 3,
 		_ => 2,
 	};
 }

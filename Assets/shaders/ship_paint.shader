@@ -11,11 +11,14 @@ public struct ShipPaint : ISurface
 	[Group( "Paint", 10, 20 ), Range( 0, 1 )] float PaintRoughness = 0.5;
 	[Group( "Paint", 10, 30 ), Range( 0, 1 )] float PaintMetalness = 0;
 
-	/// Schiffe.Presentation.CamoPattern: 0 none, 1 to 3 the free patterns, 4 to 24 the shop's.
+	/// Schiffe.Presentation.CamoPattern: 0 none, 1 to 3 the free patterns, 4 to 30 the shop's.
 	[Attribute( "CamoPattern" )] float CamoPattern = 0;
 	/// The second and third paint (sRGB).
 	[Attribute( "CamoColorA" )] float3 CamoColorA = float3( 0.2, 0.2, 0.2 );
 	[Attribute( "CamoColorB" )] float3 CamoColorB = float3( 0.5, 0.5, 0.5 );
+	/// Two more, only for the patterns from Tiger on.
+	[Attribute( "CamoColorC" )] float3 CamoColorC = float3( 0.5, 0.5, 0.5 );
+	[Attribute( "CamoColorD" )] float3 CamoColorD = float3( 0.5, 0.5, 0.5 );
 	/// Pattern size (1 = as designed) and an offset that gives each ship its own layout.
 	[Attribute( "CamoScale" )] float CamoScale = 1;
 	[Attribute( "CamoSeed" )] float CamoSeed = 0;
@@ -24,12 +27,12 @@ public struct ShipPaint : ISurface
 	[Attribute( "CamoPart" )] float CamoPart = 1;
 
 	/// Per class: half the beam and the height of the deck edge, in half ship lengths.
-	static const float Beam[5] = { 0.194, 0.195, 0.125, 0.052, 0.113 };
-	static const float DeckEdge[5] = { 0.17, 0.092, 0.088, 0.035, 0.08 };
-	static const float Shift[5] = { 0, 0.02, -0.02, 0.03, -0.03 };
+	static const float Beam[7] = { 0.194, 0.195, 0.125, 0.052, 0.113, 0.124, 0.114 };
+	static const float DeckEdge[7] = { 0.17, 0.092, 0.088, 0.035, 0.08, 0.08, 0.085 };
+	static const float Shift[7] = { 0, 0.02, -0.02, 0.03, -0.03, -0.01, 0.01 };
 
 	/// Layouts of the panel patterns, eight per class (start, lean, paint, height of the split or -1) and (slope of the split, paint below it).
-	static const float4 PanelA[40] = {
+	static const float4 PanelA[56] = {
 		float4( -1, 0, 2, -1 ), float4( 0.12, 0.9, 1, 0.55 ), float4( 0.29, -1, 0, -1 ), float4( 0.41, 0.7, 2, 0.5 ),
 		float4( 0.56, -0.6, 1, -1 ), float4( 0.67, 1, 0, 0.6 ), float4( 0.81, -0.8, 2, -1 ), float4( 0.92, 0.6, 1, -1 ),
 		float4( -1, 0, 1, -1 ), float4( 0.09, -0.9, 0, -1 ), float4( 0.21, 0.7, 2, 0.7 ), float4( 0.37, -0.8, 1, -1 ),
@@ -39,13 +42,19 @@ public struct ShipPaint : ISurface
 		float4( -1, 0, 2, -1 ), float4( 0.1, -0.8, 1, -1 ), float4( 0.25, 0.9, 0, 0.6 ), float4( 0.42, -0.9, 2, -1 ),
 		float4( 0.54, 0.6, 1, 0.5 ), float4( 0.7, -1, 0, -1 ), float4( 0.83, 0.8, 1, -1 ), float4( 9, 0, 0, -1 ),
 		float4( -1, 0, 1, -1 ), float4( 0.14, 1, 2, 0.6 ), float4( 0.3, -0.7, 0, -1 ), float4( 0.44, 0.9, 1, -1 ),
-		float4( 0.57, -0.9, 2, 0.5 ), float4( 0.72, 0.7, 0, -1 ), float4( 0.85, -0.8, 1, -1 ), float4( 9, 0, 0, -1 ) };
-	static const float2 PanelB[40] = {
+		float4( 0.57, -0.9, 2, 0.5 ), float4( 0.72, 0.7, 0, -1 ), float4( 0.85, -0.8, 1, -1 ), float4( 9, 0, 0, -1 ),
+		float4( -1, 0, 2, -1 ), float4( 0.1, 0.9, 1, -1 ), float4( 0.24, -0.8, 0, 0.6 ), float4( 0.38, 0.8, 1, -1 ),
+		float4( 0.51, -1, 2, 0.5 ), float4( 0.64, 0.8, 0, -1 ), float4( 0.77, -0.7, 1, 0.6 ), float4( 0.9, 0.7, 2, -1 ),
+		float4( -1, 0, 0, -1 ), float4( 0.13, -0.9, 1, -1 ), float4( 0.28, 0.8, 2, 0.5 ), float4( 0.43, -0.8, 0, -1 ),
+		float4( 0.56, 0.9, 1, 0.6 ), float4( 0.71, -0.8, 2, -1 ), float4( 0.86, 0.7, 0, -1 ), float4( 9, 0, 0, -1 ) };
+	static const float2 PanelB[56] = {
 		float2( 0, 2 ), float2( 2, 0 ), float2( 0, 0 ), float2( -2, 1 ), float2( 0, 1 ), float2( 3, 2 ), float2( 0, 2 ), float2( 0, 1 ),
 		float2( 0, 1 ), float2( 0, 0 ), float2( -2, 1 ), float2( 0, 1 ), float2( 2, 2 ), float2( 0, 2 ), float2( -2, 0 ), float2( 0, 0 ),
 		float2( 0, 0 ), float2( 0, 2 ), float2( 1, 0 ), float2( 0, 2 ), float2( -2, 1 ), float2( 0, 1 ), float2( 2, 0 ), float2( 0, 0 ),
 		float2( 0, 2 ), float2( 0, 1 ), float2( 2, 1 ), float2( 0, 2 ), float2( -1, 2 ), float2( 0, 0 ), float2( 0, 1 ), float2( 0, 0 ),
-		float2( 0, 1 ), float2( -2, 0 ), float2( 0, 0 ), float2( 0, 1 ), float2( 2, 1 ), float2( 0, 0 ), float2( 0, 1 ), float2( 0, 0 ) };
+		float2( 0, 1 ), float2( -2, 0 ), float2( 0, 0 ), float2( 0, 1 ), float2( 2, 1 ), float2( 0, 0 ), float2( 0, 1 ), float2( 0, 0 ),
+		float2( 0, 2 ), float2( 0, 1 ), float2( -2, 2 ), float2( 0, 1 ), float2( 2, 0 ), float2( 0, 0 ), float2( -2, 2 ), float2( 0, 2 ),
+		float2( 0, 0 ), float2( 0, 1 ), float2( 2, 0 ), float2( 0, 0 ), float2( -2, 2 ), float2( 0, 2 ), float2( 0, 0 ), float2( 0, 0 ) };
 	/// Sawtooth: start, end, height.
 	static const float3 Teeth[6] = {
 		float3( 0, 0.15, 0.75 ), float3( 0.11, 0.35, 1 ), float3( 0.31, 0.45, 0.6 ), float3( 0.42, 0.68, 1.05 ), float3( 0.64, 0.77, 0.62 ), float3( 0.73, 0.93, 0.95 ) };
@@ -64,10 +73,21 @@ public struct ShipPaint : ISurface
 		float2( 0.5, 0 ), float2( 0.5, 0 ), float2( 0.55, 2 ), float2( 0.45, 0 ), float2( 0.5, 2 ), float2( 0.5, 0 ), float2( 0.55, 0 ) };
 
 	/// Per class: where the funnels stand (from, to; from, to), and the height their casing starts, in half ship lengths.
-	static const float4 Funnels[5] = {
+	static const float4 Funnels[7] = {
 		float4( 0.415, 0.476, 9, 9 ), float4( 0.378, 0.4235, 0.4236, 0.49 ), float4( 0.386, 0.447, 0.476, 0.541 ), float4( 9, 9, 9, 9 ),
-		float4( 0.36, 0.422, 0.505, 0.575 ) };
-	static const float FunnelBase[5] = { 0.185, 0.137, 0.15, 9, 0.165 };
+		float4( 0.36, 0.422, 0.505, 0.575 ), float4( 0.3565, 0.4178, 0.5004, 0.5623 ), float4( 0.4543, 0.5198, 9, 9 ) };
+	static const float FunnelBase[7] = { 0.185, 0.137, 0.15, 9, 0.165, 0.13, 0.15 };
+	/// The rest is only for the patterns from Tiger on, which only battlecruiser and frigate wear. Bridge tower (from, to, height it starts),
+	/// middles of the turrets, the frigate's sonar dome (under the forefoot).
+	static const float3 Bridge[7] = { float3( 9, 9, 9 ), float3( 9, 9, 9 ), float3( 9, 9, 9 ), float3( 9, 9, 9 ), float3( 9, 9, 9 ), float3( 0.56, 0.636, 0.12 ), float3( 0.586, 0.691, 0.1125 ) };
+	static const float4 Turrets[7] = { float4( 9, 9, 9, 9 ), float4( 9, 9, 9, 9 ), float4( 9, 9, 9, 9 ), float4( 9, 9, 9, 9 ), float4( 9, 9, 9, 9 ), float4( 0.2275, 0.6835, 0.7834, 9 ), float4( 0.282, 0.8125, 9, 9 ) };
+	static const float Dome = 0.783;
+	/// Wildfire: how far each heat reaches from amidships. Echo Sounder: the contacts (along the ship, across it in half beams).
+	static const float Heat[5] = { 0.36, 0.28, 0.205, 0.135, 0.065 };
+	static const float2 Blips[4] = { float2( 0.53, 0.78 ), float2( 0.63, -0.76 ), float2( 0.92, 0.1 ), float2( 0.13, -0.4 ) };
+
+	/// Echo Sounder: how bright its lines are by themselves, so they still show at night.
+	static const float Glow = 0.12;
 
 	static bool In( float a, float low, float high ) { return a > low && a < high; }
 
@@ -168,7 +188,7 @@ public struct ShipPaint : ISurface
 	float Cover( float2 p )
 	{
 		int k = int( CamoPattern + 0.5 );
-		int c = clamp( int( CamoClass + 0.5 ), 0, 4 );
+		int c = clamp( int( CamoClass + 0.5 ), 0, 6 );
 		int part = int( CamoPart + 0.5 );
 		float x = p.x;
 		float B = Beam[c];
@@ -323,8 +343,8 @@ public struct ShipPaint : ISurface
 
 		if ( k == 18 )
 		{
-			// Koi: large patches, and a few spots over them.
-			float2 s = float2( x * 6.8 + c * 7.3 + 0.6, (top ? D + B - v : part > 3 ? D + B * 0.7 + h * 0.5 : h) * 4.3 + c * 3.1 );
+			// Koi: large patches, and a few spots over them. The offsets of the last two classes are picked so the red spreads along the ship.
+			float2 s = float2( x * 6.8 + c * 7.3 + (c == 5 ? 60.6 : c == 6 ? 136.1 : 0.6), (top ? D + B - v : part > 3 ? D + B * 0.7 + h * 0.5 : h) * 4.3 + c * 3.1 );
 			float2 w = float2( Noise( s * 1.5 + 9 ), Noise( s * 1.5 + float2( 3, 31 ) ) ) * 0.8;
 			if ( Noise( s * 1.5 + float2( 50, 7 ) + w * 1.3 ) * 0.88 + Noise( s * 5 + float2( 5, 70 ) ) * 0.12 > 0.7 ) return 2;
 			return Noise( s * 0.9 + w ) * 0.86 + Noise( s * 3.1 + w ) * 0.14 > 0.55 ? 1 : 0;
@@ -373,12 +393,12 @@ public struct ShipPaint : ISurface
 			// Woodcut: waves of overlapping fans with a foam crest, up the side and in over the deck edge.
 			if ( part >= 4 ) return funnel && In( h, FunnelBase[c] + 0.045, FunnelBase[c] + 0.08 ) ? 1 : 0;
 			if ( part == 1 && top ) return 1;
-			float size = c >= 3 ? 0.034 : 0.052;
+			float size = c == 3 || c == 4 ? 0.034 : 0.052;
 			float along = x * 2;
 			float up = top ? B - abs( v ) : h;
-			float z = frac( x * (c <= 1 ? 4 : 5) + 0.1 );
+			float z = frac( x * (c <= 1 || c == 5 ? 4 : 5) + 0.1 );
 			float wave = z < 0.72 ? pow( z / 0.72, 1.6 ) : pow( (1 - z) / 0.28, 0.8 ); // long back, steep face
-			float crest = top ? B * (0.16 + 0.62 * wave) : D * ((c == 4 ? 0.72 : 0.56) + 0.62 * wave);
+			float crest = top ? B * (0.16 + 0.62 * wave) : D * ((c == 4 || c == 6 ? 0.72 : 0.56) + 0.62 * wave);
 			if ( up > crest ) return 0;
 			if ( up > crest - 0.01 - 0.016 * abs( sin( along * 46 ) ) * wave ) return 2;
 			float row = floor( up / (size * 0.5) );
@@ -517,9 +537,233 @@ public struct ShipPaint : ISurface
 		return sum;
 	}
 
+	/// Where a turret stands that a point belongs to: the distance to its middle along the ship, forward positive as the turret faces,
+	/// in thirtieths of half the beam. Directors, boats and other gear share the part, far from any turret.
+	static float OnTurret( float x, int c )
+	{
+		float4 at = Turrets[c];
+		float d = x - at.x;
+		if ( abs( x - at.y ) < abs( d ) ) d = x - at.y;
+		if ( abs( x - at.z ) < abs( d ) ) d = x - at.z;
+		if ( abs( x - at.w ) < abs( d ) ) d = x - at.w;
+		return d * 60 / Beam[c] * (x < 0.4 ? -1 : 1) * (c == 6 ? 1.3 : 1); // the frigate's guns are smaller
+	}
+
+	/// The patterns from Tiger on use more than two paints and blend them, so they return the colour itself (linear), and in w how much of
+	/// it glows. Coordinates as in Cover; `over` runs from the centre line over the deck edge and down the side.
+	/// The same maths, for hull and deck, is in Schiffe.Presentation.CamoMath.Rich.
+	float4 Rich( float2 p, float3 own, float3 a, float3 b, float3 c3, float3 d4, float soft )
+	{
+		int k = int( CamoPattern + 0.5 );
+		int c = clamp( int( CamoClass + 0.5 ), 0, 6 );
+		int part = int( CamoPart + 0.5 );
+		float x = p.x;
+		float B = Beam[c];
+		float D = DeckEdge[c];
+		bool top = p.y < 0.42;
+		float v = (0.25 - p.y) * 2;
+		float h = (0.75 - p.y) * 2;
+		float n = top ? abs( v ) / B : 1;
+		float t = top ? 1 : h / D;
+		float over = top ? abs( v ) : B + D - h;
+		float sway = top ? v * (1 - n) : 0;
+		float side = top && v < 0 ? 1 : 0;
+		bool skin = part == 1 || part == 3;
+		bool funnel = part == 4 && !top && h > FunnelBase[c] && (In( x, Funnels[c].x, Funnels[c].y ) || In( x, Funnels[c].z, Funnels[c].w ));
+		bool bridge = part == 4 && !funnel && In( x, Bridge[c].x, Bridge[c].y ) && (top || h > Bridge[c].z);
+		float2 gun = part == 5 ? float2( OnTurret( x, c ), top ? abs( v ) * 30 / B * (c == 6 ? 1.3 : 1) : 14 ) : 0;
+
+		if ( k == 25 )
+		{
+			// Tiger: stripes grow in from the deck edge, inward and down the side alike, and leave the line of the back free.
+			if ( part == 5 )
+			{
+				float reach = saturate( (gun.y - 2) / 12 );
+				return float4( abs( frac( gun.x / 8 + side * 0.4 + 0.3 * reach ) - 0.5 ) < 0.24 * sqrt( reach ) ? a : own, 0 );
+			}
+
+			if ( part == 4 )
+			{
+				if ( funnel ) return float4( h > FunnelBase[c] + 0.02 && frac( (h - FunnelBase[c]) / 0.05 ) < 0.45 ? a : own, 0 );
+				return float4( bridge ? b : lerp( own, a, 0.8 ), 0 );
+			}
+
+			float3 fur = !top && t < 0.54 + 0.08 * sin( x * 17 ) ? b : top && n < 0.2 * sqrt( max( 0, sin( x * 3.1416 ) ) ) ? lerp( own, a, 0.5 ) : own;
+			float inward = top ? 1 - n : saturate( 1 - t );
+			float cell = floor( x * 27 );
+			for ( int i = -1; i <= 1; i++ )
+			{
+				float2 r = Hash2( float2( cell + i, 3 ) );
+				float2 far = Hash2( float2( cell + i, 11 + side ) );
+				float reach = top ? 0.5 + 0.36 * far.x : 0.45 + 0.45 * far.y;
+				float at = (cell + i + 0.5 + (r.x - 0.5) * 0.35) / 27 - 0.02 * inward - 0.006 * sin( inward * 7 + cell + i );
+				if ( inward < reach && abs( x - at ) < (0.0075 + 0.004 * r.y) * pow( 1 - inward / reach, 0.6 ) ) fur = a;
+			}
+
+			return float4( fur, 0 );
+		}
+
+		if ( k == 26 )
+		{
+			// Wildfire: jagged rings of heat around amidships, each with a scorched rim.
+			float3 orange = lerp( b, c3, 0.35 );
+			if ( part == 5 )
+			{
+				float q = gun.x + (top ? gun.y * 0.45 : 0);
+				return float4( In( q, -9, 0 ) ? orange : In( q, 0, 4.5 ) ? c3 : own, 0 );
+			}
+
+			if ( part == 4 ) return float4( funnel && h > FunnelBase[c] + 0.09 ? c3 : bridge ? lerp( own, a, 0.8 ) : own, 0 );
+			float3 heat = own;
+			float along = x + sway * 0.35 - 0.47;
+			for ( int i = 0; i < 5; i++ )
+			{
+				float2 r = Hash2( float2( i, along > 0 ? 5 : 8 ) );
+				float zig = abs( frac( over / (0.075 + 0.02 * r.y) + r.x ) * 2 - 1 ) - 0.5;
+				float edge = Heat[i] + zig * (0.05 - 0.005 * i);
+				if ( abs( along ) < edge ) heat = i == 0 ? a : i == 1 ? b : i == 2 ? orange : i == 3 ? c3 : d4;
+				else if ( abs( along ) < edge + 0.009 ) heat = own * 0.4;
+			}
+
+			return float4( heat, 0 );
+		}
+
+		if ( k == 27 )
+		{
+			// Echo Sounder: rings around the sonar dome, a sweep and a few contacts. The lines glow a little.
+			if ( part == 5 )
+			{
+				float ring = length( float2( gun.x, gun.y ) );
+				bool line = top && abs( gun.x ) < 15 && (abs( ring - 6.5 ) < 1 || min( gun.y, abs( gun.x ) ) < 0.7);
+				return float4( line ? a : own, line ? 0.6 : 0 );
+			}
+
+			if ( part == 4 )
+			{
+				if ( funnel ) return h > FunnelBase[c] + 0.09 ? float4( a, 0.6 ) : float4( own * 0.25, 0 );
+				return float4( bridge ? own * 0.4 : own, 0 );
+			}
+
+			float2 from = float2( (Dome - x) * 2, top ? v : over );
+			float R = length( from );
+			for ( int i = 0; i < 4; i++ )
+			{
+				float blip = length( float2( (x - Blips[i].x) * 2, v - Blips[i].y * B ) );
+				if ( top && blip < 0.034 ) return blip < 0.019 ? float4( b, 1 ) : float4( lerp( own, a, 0.3 ), 0.3 );
+			}
+
+			float ring = max( 0, round( (R - 0.07) / 0.1 ) );
+			float bold = ring - 4 * floor( ring / 4 ) == 3 ? 0.013 : 0.0075;
+			float glow = abs( R - 0.07 - ring * 0.1 ) < bold ? max( 0.35, 1 - ring * 0.05 ) : 0;
+			float turn = atan2( from.y, from.x ) - 0.12; // the sweep runs aft beside the casing, its trail outward
+			if ( top && R * abs( turn ) < 0.007 ) glow = 1;
+			else if ( top && turn > 0 && turn < 0.5 ) glow = max( glow, 0.32 * (1 - turn / 0.5) );
+			return float4( lerp( own, a, glow ), glow );
+		}
+
+		if ( k == 28 )
+		{
+			// Frigatebird: feathers in offset rows, tips aft, the front ones on top; pale tail and breast, scarlet bow.
+			if ( part == 5 ) return float4( In( gun.x, -15, -6 ) ? a : own, 0 );
+			if ( part == 4 )
+			{
+				return float4( funnel ? (h > FunnelBase[c] + 0.09 ? b : own * 0.4) : bridge ? c3 : own, 0 );
+			}
+
+			float throat = x - (top ? 0.715 + 0.05 * n * n : 0.765 + 0.05 * (1 - t) * (1 - t));
+			if ( throat > 0 )
+			{
+				return float4( throat < 0.02 ? b * 0.3 : abs( throat - 0.075 ) < 0.006 || abs( throat - 0.135 ) < 0.006 ? lerp( b, c3, 0.3 ) : b, 0 );
+			}
+
+			if ( top && x < 0.16 && abs( v ) < 0.26 * B * (1 - x / 0.16) ) return float4( c3, 0 );
+			if ( !top && x > 0.46 && t < 0.72 * smoothstep( 0.46, 0.7, x ) ) return float4( c3, 0 );
+			float2 s = float2( x / 0.05, over / ((B + D) / 3) );
+			for ( int i = 2; i >= -1; i-- )
+			{
+				float row = floor( s.x ) + i;
+				float odd = row - 2 * floor( row * 0.5 );
+				float across = frac( s.y + odd * 0.5 + 0.5 ) - 0.5;
+				float in_ = s.x - row + 0.8 * sqrt( max( 0, 1 - 4 * across * across ) );
+				if ( in_ > 0 )
+				{
+					float3 plume = row - 3 * floor( row / 3 ) < 0.5 ? lerp( own, a, 0.3 ) : own;
+					return float4( in_ < 0.15 ? a : plume, 0 );
+				}
+			}
+
+			return float4( own, 0 );
+		}
+
+		if ( k == 29 )
+		{
+			// Tartan: the same sett along and across, so the checks carry on over the deck edge. Threads and twill fade with distance.
+			if ( part == 5 ) return float4( In( gun.x, -4, 3 ) ? d4 : In( gun.x, 5.5, 7.5 ) ? c3 : own, 0 );
+			if ( part == 4 ) return float4( funnel ? b : bridge ? d4 : own, 0 );
+			const float sett = 0.3;
+			float2 u = abs( frac( float2( x * 2, over ) / sett + float2( 0.2, 0 ) + 0.5 ) - 0.5 ) * 64; // 0 in the middle of a moss band, 32 between two
+			float thread = saturate( 0.0045 / soft );
+			float3 cloth = own;
+			for ( int i = 0; i < 2; i++ )
+			{
+				float at = i == 0 ? u.y : u.x;
+				cloth = lerp( cloth, a, at < 12 || In( at, 14.5, 17 ) ? (i == 0 ? 0.45 : 0.65) : 0 );
+			}
+
+			float2 cream = float2( abs( u.x - 29.5 ), abs( u.y - 29.5 ) );
+			float2 gold = float2( abs( u.x - 21 ), abs( u.y - 21 ) );
+			if ( min( cream.x, cream.y ) < 0.9 ) cloth = lerp( cloth, c3, thread );
+			if ( min( gold.x, gold.y ) < 1.4 ) cloth = lerp( cloth, b, 0.5 + 0.5 * thread );
+			float twill = frac( (x * 2 + over) / 0.02 ) < 0.3 ? 0.55 : 1;
+			return float4( cloth * lerp( twill, 0.87, smoothstep( 0.0016, 0.0034, soft ) ), 0 );
+		}
+
+		// 30, Stained Glass: panes between thick lead lines, violet astern to amber at the bow; the part's own colour is the lead.
+		if ( part == 4 ) return float4( funnel ? b : own, 0 );
+		float size = part == 5 ? 0.045 : c == 6 || c == 2 ? 0.09 : 0.085;
+		float2 s = float2( x * 2, top ? D + B - v : h ) / size + float2( c * 5.7, 2.3 );
+		float2 cell = floor( s );
+		float2 to[9];
+		int near = 0;
+		for ( int i = 0; i < 9; i++ )
+		{
+			float2 g = cell + float2( i % 3 - 1, i / 3 - 1 );
+			to[i] = g + 0.14 + 0.72 * Hash2( g ) - s;
+			if ( dot( to[i], to[i] ) < dot( to[near], to[near] ) ) near = i;
+		}
+
+		float rim = 9;
+		for ( int i = 0; i < 9; i++ )
+		{
+			if ( i != near ) rim = min( rim, dot( 0.5 * (to[near] + to[i]), normalize( to[i] - to[near] ) ) );
+		}
+
+		if ( rim < (part == 5 ? 0.09 : 0.06) ) return float4( part == 5 ? own : own * 0.6, 0 );
+		float2 id = cell + float2( near % 3 - 1, near / 3 - 1 );
+		float2 r = Hash2( id + 29 );
+		float hue = part == 5 ? floor( r.x * 6 + 2 ) : clamp( floor( ((id.x - c * 5.7 + 0.5) * size * 0.5) * 6 + r.x * 2.6 - 0.3 ), 0, 7 );
+		float3 pane = hue < 1 ? a * float3( 0.35, 0.8, 0.65 ) : hue < 2 ? a : hue < 3 ? lerp( a, b, 0.5 ) : hue < 4 ? b : hue < 5 ? c3 : hue < 6 ? lerp( b, d4, 0.45 ) : hue < 7 ? d4 : lerp( d4, float3( 0.7, 0.7, 0.7 ), 0.2 );
+		return float4( pane * (0.85 + 0.3 * smoothstep( 0.06, 0.4, rim )), 0 );
+	}
+
+	/// Eight samples spread over exactly the screen pixel (right and down: its edges in Skin coordinates), so thin lines stay sharp.
+	float4 RichCovers( float2 uv, float2 right, float2 down, float3 own, float3 a, float3 b, float3 c, float3 d )
+	{
+		float soft = max( length( right ), length( down ) );
+		float4 sum = 0;
+		for ( int i = 0; i < 8; i++ )
+		{
+			int across = (i * 3 + 1) % 8;
+			sum += Rich( uv + right * ((i + 0.5) / 8 - 0.5) + down * ((across + 0.5) / 8 - 0.5), own, a, b, c, d, soft ) * 0.125;
+		}
+
+		return sum;
+	}
+
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float3 paint = i.VertexTint.rgb;
+		float3 glow = 0;
 		if ( CamoPattern > 0.5 )
 		{
 			float3 a = SrgbGammaToLinear( CamoColorA );
@@ -530,6 +774,21 @@ public struct ShipPaint : ISurface
 				float2 m = Pattern( i.Uv2, soft );
 				paint = lerp( lerp( paint, b, m.y ), a, m.x );
 			}
+			else if ( CamoPattern > 24.5 )
+			{
+				float2 right = ddx( i.Uv2 );
+				float2 down = ddy( i.Uv2 );
+				if ( kSampleWithGradients || i.Gradients )
+				{
+					// No hardware derivatives here: about a pixel at 1080p.
+					right = float2( i.ViewDistance * 0.00000012, 0 );
+					down = right.yx;
+				}
+
+				float4 rich = RichCovers( i.Uv2, right, down, paint, a, b, SrgbGammaToLinear( CamoColorC ), SrgbGammaToLinear( CamoColorD ) );
+				paint = rich.rgb;
+				glow = rich.rgb * rich.w * Glow;
+			}
 			else
 			{
 				float2 m = Covers( i.Uv2, soft );
@@ -537,7 +796,9 @@ public struct ShipPaint : ISurface
 			}
 		}
 
-		o.Albedo = i.Sample( Color, i.Uv ).rgb * paint;
+		float3 detail = i.Sample( Color, i.Uv ).rgb;
+		o.Albedo = detail * paint;
+		o.Emission = detail * glow;
 		o.Opacity = 1;
 		o.Roughness = PaintRoughness;
 		o.Metalness = PaintMetalness;

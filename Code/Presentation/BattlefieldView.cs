@@ -386,7 +386,7 @@ public sealed partial class BattlefieldView : Component
 		if ( shot.Defender == MatchSession.AiSeat )
 		{
 			// The shot is public: its cell dissolves out of the fog, and a hit also thins the veil around it so the fire reads.
-			if ( shot.Result.Outcome is ShotOutcome.Miss or ShotOutcome.Mine )
+			if ( shot.Result.Outcome is ShotOutcome.Miss or ShotOutcome.Mine or ShotOutcome.Destroyed )
 			{
 				Fog?.ClearCell( shot.Target );
 			}
@@ -396,7 +396,7 @@ public sealed partial class BattlefieldView : Component
 			}
 		}
 
-		if ( shot.Result.Outcome == ShotOutcome.Mine )
+		if ( shot.Result.Outcome is ShotOutcome.Mine or ShotOutcome.Destroyed ) // land is done with: this is a decoy hulk
 		{
 			grid.Set( shot.Target, CellMark.Miss );
 			ShowGone( shot );

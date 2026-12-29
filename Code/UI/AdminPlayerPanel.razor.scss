@@ -1,0 +1,109 @@
+@import "/UI/Styles/theme.scss";
+
+// The author's changes to a player: next to the test tools.
+AdminPlayerPanel {
+	@include card;
+	pointer-events: all;
+	flex-direction: column;
+	margin-left: 10px;
+	width: 1080px;
+	max-height: 960px;
+	padding: 10px 14px 12px;
+	background-color: $panel-solid;
+	border-left: 2px solid $warn;
+
+	.line {
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+	}
+
+	.body {
+		flex-direction: column;
+		flex-shrink: 1;
+		overflow-y: scroll;
+	}
+
+	.chips {
+		flex-direction: row;
+		flex-wrap: wrap;
+		flex-shrink: 0;
+	}
+
+	.players {
+		max-height: 140px;
+		overflow-y: scroll;
+	}
+
+	.what {
+		font-size: 13px;
+		color: $muted;
+		width: 76px;
+		flex-shrink: 0;
+		margin-top: 5px;
+	}
+
+	.head,
+	.state {
+		font-size: 13px;
+		color: $muted;
+		margin-top: 8px;
+		flex-shrink: 0;
+	}
+
+	.value {
+		font-size: 14px;
+		color: $text;
+		margin: 5px 10px 0 0;
+	}
+
+	.entry {
+		font-size: 14px;
+		width: 190px;
+		height: 30px;
+		padding: 4px 8px;
+		margin: 5px 5px 0 0;
+		align-items: center;
+		color: $text;
+		background-color: rgba(0, 0, 0, 0.35);
+		border: 1px solid $line;
+		border-radius: 4px;
+
+		&.short {
+			width: 100px;
+		}
+
+		&:focus {
+			border-color: $accent;
+		}
+	}
+
+	.tool {
+		@include button;
+		flex-shrink: 0;
+		white-space: nowrap;
+		font-size: 13px;
+		padding: 3px 8px;
+		margin: 5px 5px 0 0;
+
+		&.on {
+			border-color: $warn;
+			color: $warn;
+		}
+
+		&.bought {
+			border-color: $accent;
+		}
+
+		&.given {
+			border-color: $good;
+			color: $good;
+		}
+
+		&.withheld {
+			border-color: $bad;
+			color: $bad;
+			text-decoration: line-through;
+		}
+	}
+}

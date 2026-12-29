@@ -28,6 +28,11 @@
 		<label class="note">@Loc.T( "battle.online.autoplaced" )</label>
 	}
 
+	@if ( Online.ToolsUsed && Director.Phase != MatchPhase.Finished )
+	{
+		<label class="note">@Loc.T( "battle.online.tools" )</label>
+	}
+
 	@if ( Online.IsVerifying )
 	{
 		<label class="note">@Loc.T( "battle.online.verifying", "name", Online.OpponentInfo.Name )</label>
@@ -49,6 +54,6 @@
 	{
 		var o = Online;
 		return HashCode.Combine( Director.Phase, o.LocalReady, o.TellAutoPlaced, o.IsVerifying, o.PeerLost, Loc.LanguageCode, UiPalette.Css,
-			HashCode.Combine( (int?)o.PlacementSecondsLeft, (int?)o.TurnSecondsLeft, (int)o.GraceSecondsLeft, o.OpponentInfo.Name ) );
+			HashCode.Combine( (int?)o.PlacementSecondsLeft, (int?)o.TurnSecondsLeft, (int)o.GraceSecondsLeft, o.OpponentInfo.Name, o.ToolsUsed ) );
 	}
 }

@@ -1,0 +1,303 @@
+@using System.Threading.Tasks
+@using Sandbox
+@using Sandbox.UI
+@using Schiffe.Core.Progress
+@using Schiffe.Core.Rules
+@using Schiffe.Game
+@using Schiffe.Presentation
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The author's changes to a player's account (ADR-0058). Only the author sees it, so its texts are not localized. *@
+<root class="admin-player">
+	<div class="line">
+		<label class="what">Steam ID</label>
+		<TextEntry @ref="IdEntry" class="entry" Placeholder="7656119…" MaxLength=@( 17 ) />
+		<button class="tool" onclick=@LoadTyped>Load</button>
+		<button class="tool" onclick=@( () => Load( Me ) )>Me</button>
+		@if ( OnlineLobby.Opponent is { } opponent )
+		{
+			<button class="tool" onclick=@( () => Load( (long)opponent.SteamId ) )>@opponent.DisplayName</button>
+		}
+	</div>
+	<div class="line">
+		<label class="what">Playing now</label>
+		<button class="tool" onclick=@ListPlayers>@(_listing ? "Loading…" : "Refresh")</button>
+		<label class="value">@PlayingText</label>
+	</div>
+	@if ( _players is { Count: > 0 } )
+	{
+		<div class="chips players">
+			@foreach ( var p in _players )
+			{
+				var id = p.SteamId;
+				<button class="tool @(_player == p.SteamId ? "on" : "")" tooltip=@( $"{p.SteamId}" ) onclick=@( () => Load( id ) )>@p.Name (@p.Doing)</button>
+			}
+		</div>
+	}
+	<label class="state">@_message</label>
+
+	@if ( _entry is not null )
+	{
+		<div class="body">
+			<div class="line">
+				<label class="what">Anchors</label>
+				@foreach ( var step in AnchorSteps )
+				{
+					var n = step;
+					<button class="tool" onclick=@( () => Change( _draft.AddAnchors( n ) ) )>@Signed( n )</button>
+				}
+				<label class="value">@Signed( _draft.Anchors ) on top of @EarnedText</label>
+			</div>
+
+			<label class="head">Shop: click for given, withheld, unchanged</label>
+			<div class="chips">
+				@foreach ( var i in ShopCatalogue.All )
+				{
+					var item = i;
+					<button class="tool @ItemState( i )" onclick=@( () => NextState( item ) )>@ShopTexts.Name( i )</button>
+				}
+			</div>
+
+			<label class="head">Achievements: can be given, but s&box can't take one back</label>
+			<div class="chips">
+				@foreach ( var a in Achievements.All )
+				{
+					var id = a.Id;
+					<button class="tool @(_draft.Achievements.Contains( id ) ? "given" : "")" onclick=@( () => Change( _draft.Unlock( id, !_draft.Achievements.Contains( id ) ) ) )>@Loc.T( a.NameToken )</button>
+				}
+			</div>
+
+			<label class="head">Stats: sent once by the player's game, also to the leaderboards</label>
+			<div class="chips">
+				@foreach ( var m in Enum.GetValues<MatchMode>() )
+				{
+					var mode = m;
+					<button class="tool @(_mode == m ? "on" : "")" onclick=@( () => Pick( () => _mode = mode ) )>@StatKeys.ModeToken( m )</button>
+				}
+			</div>
+			<div class="chips">
+				<button class="tool @(_rules is null ? "on" : "")" onclick=@( () => Pick( () => _rules = null ) )>total only</button>
+				@foreach ( var r in RuleSetPresets.AllIds )
+				{
+					var rules = r;
+					<button class="tool @(_rules == r ? "on" : "")" onclick=@( () => Pick( () => _rules = rules ) )>@r</button>
+				}
+			</div>
+			<div class="chips">
+				@foreach ( var x in AccountChanges.Metrics )
+				{
+					var metric = x;
+					<button class="tool @(_metric == x ? "on" : "")" onclick=@( () => Pick( () => _metric = metric ) )>@x</button>
+				}
+			</div>
+			<div class="line">
+				<label class="value">@StatKey: @StatNow</label>
+				<TextEntry @ref="AmountEntry" class="entry short" Placeholder="+ / -" MaxLength=@( 9 ) />
+				<button class="tool" onclick=@AddStat>Add</button>
+			</div>
+			@foreach ( var s in _draft.Stats.Reverse().Take( 6 ) )
+			{
+				var stat = s;
+				<div class="line">
+					<label class="value">@s.Key @Signed( s.Amount ): @(IsSent( s ) ? "sent" : "waits for the player's game")</label>
+					@if ( !IsSent( s ) )
+					{
+						<button class="tool" onclick=@( () => Change( _draft with { Stats = _draft.Stats.Where( o => o.Id != stat.Id ).ToArray() } ) )>Remove</button>
+					}
+				</div>
+			}
+		</div>
+		<div class="line">
+			<button class="tool @(Dirty ? "on" : "")" onclick=@Save>@(Dirty ? "Save" : "Saved")</button>
+			@if ( Dirty )
+			{
+				<button class="tool" onclick=@( () => Change( _entry.Changes ) )>Discard</button>
+			}
+		</div>
+	}
+</root>
+
+@code
+{
+	public TextEntry IdEntry { get; set; }
+	public TextEntry AmountEntry { get; set; }
+
+	private static readonly int[] AnchorSteps = { -1000, -100, -10, 10, 100, 1000 };
+
+	private static IReadOnlyList<OnlinePlayer> _players; // null: not read yet, or no answer
+	private static bool _asked;
+	private bool _listing;
+	private long _player;
+	private AccountChangesTable.Entry _entry; // as saved
+	private AccountChanges _draft = AccountChanges.None;
+	private ServiceRecord _stats; // the player's, without achievements: s&box only tells those of the local player
+	private string _message = "Works for every player. Their game picks a change up within 5 minutes, or when they next play.";
+	private bool _busy;
+	private int _version;
+	private MatchMode _mode = MatchMode.Online;
+	private string _rules;
+	private string _metric = StatKeys.GamesWon;
+
+	string PlayingText => _listing ? "" : _players is null ? (_asked ? "The s&box database did not answer." : "") : _players.Count == 0 ? "Nobody." : $"{_players.Count}. Click one to change the account.";
+
+	protected override void OnAfterTreeRender( bool firstTime )
+	{
+		if ( firstTime )
+		{
+			_ = ListAsync();
+		}
+	}
+
+	void ListPlayers()
+	{
+		UiSounds.Click();
+		_ = ListAsync();
+	}
+
+	async Task ListAsync()
+	{
+		if ( _listing )
+		{
+			return;
+		}
+
+		_listing = true;
+		_version++;
+		_players = await PlayersOnline.ListAsync();
+		_asked = true;
+		_listing = false;
+		_version++;
+	}
+
+	static long Me => (long)Sandbox.Utility.Steam.SteamId;
+
+	bool Dirty => _entry is not null && _draft.Serialize() != _entry.Changes.Serialize();
+
+	string EarnedText => _stats is null ? "an unknown balance" : $"{_stats.Balance( DateTime.UtcNow )} from challenges minus purchases, and the achievements";
+
+	string StatKey => AccountChanges.KeysOf( _mode, _rules, _metric )[^1];
+
+	string StatNow => _stats is null ? "unknown" : _stats.Sum( StatKey ).ToString( "0" );
+
+	static string Signed( long n ) => n > 0 ? $"+{n}" : n.ToString();
+
+	bool IsSent( StatChange s ) => _stats is not null && _stats.Sum( AccountChanges.SentPrefix + s.Id ) >= 1;
+
+	string ItemState( ShopItem i ) => _draft.Given.Contains( i.Id ) ? "given" : _draft.Withheld.Contains( i.Id ) ? "withheld" : _stats?.Owns( i.Id ) == true ? "bought" : "";
+
+	void NextState( ShopItem i ) => Change( _draft.Given.Contains( i.Id ) ? _draft.Withhold( i ) : _draft.Withheld.Contains( i.Id ) ? _draft.Leave( i ) : _draft.Give( i ) );
+
+	void Change( AccountChanges to )
+	{
+		UiSounds.Click();
+		_draft = to;
+		_version++;
+	}
+
+	void Pick( Action choose )
+	{
+		UiSounds.Click();
+		choose();
+		_version++;
+	}
+
+	void Say( string message )
+	{
+		_message = message;
+		_version++;
+	}
+
+	void AddStat()
+	{
+		if ( !long.TryParse( AmountEntry?.Text?.Trim(), out var amount ) || amount == 0 )
+		{
+			UiSounds.Deny();
+			return;
+		}
+
+		Change( _draft.Correct( _mode, _rules, _metric, amount, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() ) );
+		AmountEntry.Text = "";
+	}
+
+	void LoadTyped()
+	{
+		// Individual Steam accounts have 17 digits from 7656119… on.
+		if ( long.TryParse( IdEntry?.Text?.Trim(), out var id ) && id is > 76561197960265728 and < 76561202255233024 )
+		{
+			Load( id );
+			return;
+		}
+
+		UiSounds.Deny();
+		Say( "That is not a Steam ID (17 digits, starts with 7656119)." );
+	}
+
+	void Load( long id )
+	{
+		UiSounds.Click();
+		_ = LoadAsync( id );
+	}
+
+	async Task LoadAsync( long id )
+	{
+		if ( _busy )
+		{
+			return;
+		}
+
+		_busy = true;
+		_entry = null;
+		Say( $"Loading {id}…" );
+		var entry = await AccountChangesTable.ReadAsync( id );
+		_stats = null;
+		try
+		{
+			var stats = Sandbox.Services.Stats.GetPlayerStats( Sandbox.Game.Ident, id );
+			await stats.Refresh();
+			_stats = stats.LastRefresh == default ? null : new ServiceRecord( Array.Empty<string>(), stats.ToDictionary( s => s.Name, s => s.Sum, StringComparer.OrdinalIgnoreCase ) );
+		}
+		catch ( Exception e )
+		{
+			Log.Info( $"Stats of {id} could not be read ({e.Message})" );
+		}
+
+		_busy = false;
+		_player = id;
+		_entry = entry;
+		_draft = entry?.Changes ?? AccountChanges.None;
+		Say( entry is null ? $"The s&box database did not answer: {AccountChangesTable.Error}" : $"Player {id}{(id == Me ? " (you)" : "")}{(entry.Record is null ? ", nothing changed so far" : "")}" );
+	}
+
+	void Save()
+	{
+		if ( Dirty && !_busy )
+		{
+			UiSounds.Click();
+			_ = SaveAsync();
+		}
+	}
+
+	async Task SaveAsync()
+	{
+		_busy = true;
+		var (id, draft) = (_player, _draft);
+		Say( "Saving…" );
+		var saved = await AccountChangesTable.SaveAsync( id, _entry, draft );
+		_busy = false;
+		if ( saved is null )
+		{
+			Say( $"Not saved: {AccountChangesTable.Error}. Load the player again if it was changed elsewhere." );
+			return;
+		}
+
+		_entry = saved;
+		Say( $"Saved for {id}. Their game picks it up within 5 minutes, or when they next play." );
+		if ( id == Me )
+		{
+			AnchorLedger.Reread();
+		}
+	}
+
+	protected override int BuildHash() => HashCode.Combine( _version, _busy, OnlineLobby.Opponent?.SteamId );
+}

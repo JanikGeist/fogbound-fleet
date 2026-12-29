@@ -70,6 +70,11 @@
 		</div>
 	}
 
+	@if ( AdminAccess.Local && _pause == PauseState.Closed )
+	{
+		<AdminPanel Director=@Director />
+	}
+
 	<div class="corner @(Director?.ResultReady == true ? "result" : "")">
 		@if ( InBattle )
 		{
@@ -213,7 +218,7 @@
 		{
 			Input.EscapePressed = false;
 			var placing = Director?.Phase == MatchPhase.Placement;
-			if ( _pause == PauseState.Closed && (placing ? Controller?.CancelByKey() : Director?.CancelOrder()) == true ) UiSounds.Drop();
+			if ( _pause == PauseState.Closed && (placing ? Controller?.CancelByKey() : Director?.CancelOrder() == true || Director?.PutToolAway() == true) == true ) UiSounds.Drop();
 			else if ( _pause == PauseState.Closed ) OpenMenu(); else if ( _pause == PauseState.Menu ) Close(); else Open( PauseState.Menu );
 		}
 

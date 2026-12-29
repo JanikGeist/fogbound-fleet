@@ -118,6 +118,13 @@ public sealed class RuleSet
 	/// <summary>Fleet composition. The order defines the ship numbers (see <see cref="ExpandFleet"/>).</summary>
 	public List<FleetEntry> Fleet { get; set; } = new();
 
+	/// <summary>
+	/// Every player chooses the ships: <see cref="Fleet"/> is the standard fleet and says how many ships of which length a fleet has. Any class of the
+	/// right length may fill a place, but no more of one class than the standard fleet has of one class of that length. The enemy only learns
+	/// a class when its ship gives an order or sinks. No shipped preset has it: every match but the tutorial switches it on (<c>MatchSetup.Resolve</c>).
+	/// </summary>
+	public bool ChooseShips { get; set; }
+
 	/// <summary>Contact rule between ships.</summary>
 	public AdjacencyRule Adjacency { get; set; } = AdjacencyRule.Allowed;
 
@@ -190,7 +197,163 @@ public sealed class RuleSet
 		return list;
 	}
 
-	/// <summary>Finds a class of the composition by id, or null.</summary>
+	/// <summary>How many ships of a length every fleet has.</summary>
+	public int PlacesOf( int length )
+	{
+		var n = 0;
+		foreach ( var e in Fleet )
+		{
+			n += e.Class.Length == length ? e.Count : 0;
+		}
+
+		return n;
+	}
+
+	/// <summary>The most ships of one class of this length a chosen fleet may have.</summary>
+	public int MostOfOneClass( int length )
+	{
+		var n = 0;
+		foreach ( var e in Fleet )
+		{
+			n = Math.Max( n, e.Class.Length == length ? e.Count : 0 );
+		}
+
+		return n;
+	}
+
+	/// <summary>True if a place of this length may be filled by different classes, so the player has a choice and the enemy something to find out.</summary>
+	public bool HasChoice( int length )
+	{
+		var ships = 0;
+		foreach ( var c in RuleSetPresets.Classes )
+		{
+			ships += c.Length == length ? MostOfOneClass( length ) : 0;
+		}
+
+		return ChooseShips && ships > PlacesOf( length );
+	}
+
+	/// <summary>Lets every player choose the ships, if any place of the fleet has a choice (<see cref="ChooseShips"/>).</summary>
+	public void OfferChoice()
+	{
+		ChooseShips = true;
+		ChooseShips = Fleet.Exists( e => HasChoice( e.Class.Length ) );
+	}
+
+	/// <summary>The fleet with these class ids, in the places of the standard fleet; the standard fleet if they are not a legal one (an old or damaged save).</summary>
+	public List<ShipClassDef> FleetOf( IEnumerable<string> ids )
+	{
+		var standard = ExpandFleet();
+		var chosen = new List<ShipClassDef>();
+		foreach ( var id in ids )
+		{
+			if ( string.IsNullOrWhiteSpace( id ) || FindClass( new ShipClassId( id ) ) is not { } c )
+			{
+				return standard;
+			}
+
+			chosen.Add( c );
+		}
+
+		if ( !IsLegalFleet( chosen ) )
+		{
+			return standard;
+		}
+
+		// A class keeps its usual place; the others fill what is left of their length.
+		var fleet = new ShipClassDef?[standard.Count];
+		for ( var i = 0; i < fleet.Length; i++ )
+		{
+			fleet[i] = chosen.Remove( standard[i] ) ? standard[i] : null;
+		}
+
+		var result = new List<ShipClassDef>();
+		for ( var i = 0; i < fleet.Length; i++ )
+		{
+			if ( fleet[i] is { } usual )
+			{
+				result.Add( usual );
+				continue;
+			}
+
+			var at = chosen.FindIndex( c => c.Length == standard[i].Length );
+			result.Add( chosen[at] );
+			chosen.RemoveAt( at );
+		}
+
+		return result;
+	}
+
+	/// <summary>Every fleet a player may choose, the standard fleet first. Just that one without <see cref="ChooseShips"/>.</summary>
+	public List<List<ShipClassDef>> LegalFleets()
+	{
+		var fleets = new List<List<ShipClassDef>> { ExpandFleet() };
+		if ( !ChooseShips )
+		{
+			return fleets;
+		}
+
+		var classes = new List<ShipClassDef>( RuleSetPresets.Classes );
+		classes.RemoveAll( c => PlacesOf( c.Length ) == 0 );
+		Add( 0, new List<ShipClassDef>() );
+		return fleets;
+
+		void Add( int index, List<ShipClassDef> chosen )
+		{
+			if ( index == classes.Count )
+			{
+				if ( chosen.Count == ShipCount && !SameClasses( chosen, fleets[0] ) )
+				{
+					fleets.Add( chosen );
+				}
+
+				return;
+			}
+
+			var c = classes[index];
+			var free = PlacesOf( c.Length ) - chosen.FindAll( s => s.Length == c.Length ).Count;
+			for ( var n = Math.Min( free, MostOfOneClass( c.Length ) ); n >= 0; n-- )
+			{
+				var next = new List<ShipClassDef>( chosen );
+				for ( var i = 0; i < n; i++ )
+				{
+					next.Add( c );
+				}
+
+				Add( index + 1, next );
+			}
+		}
+	}
+
+	/// <summary>True if a player may have exactly these ships, in any order.</summary>
+	public bool IsLegalFleet( IReadOnlyList<ShipClassDef> ships )
+	{
+		foreach ( var fleet in LegalFleets() )
+		{
+			if ( SameClasses( fleet, ships ) )
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static bool SameClasses( List<ShipClassDef> a, IReadOnlyList<ShipClassDef> b )
+	{
+		var left = new List<ShipClassDef>( a );
+		foreach ( var ship in b )
+		{
+			if ( !left.Remove( ship ) )
+			{
+				return false;
+			}
+		}
+
+		return left.Count == 0;
+	}
+
+	/// <summary>Finds a class of the composition by id, or null. With <see cref="ChooseShips"/> any class a fleet may have.</summary>
 	public ShipClassDef? FindClass( ShipClassId id )
 	{
 		foreach ( var e in Fleet )
@@ -198,6 +361,17 @@ public sealed class RuleSet
 			if ( e.Class.Id == id )
 			{
 				return e.Class;
+			}
+		}
+
+		if ( ChooseShips )
+		{
+			foreach ( var c in RuleSetPresets.Classes )
+			{
+				if ( c.Id == id && PlacesOf( c.Length ) > 0 )
+				{
+					return c;
+				}
 			}
 		}
 

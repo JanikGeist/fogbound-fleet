@@ -79,8 +79,10 @@ public sealed class FlagCloth : Component
 	private static Spot SpotOf( string classId ) => classId switch
 	{
 		"battleship" => new( new( -2700, 0, 190 ), 410, 52, 140 ),
+		"battlecruiser" => new( new( -2700, 0, 180 ), 400, 52, 140 ),
 		"carrier" => new( new( -745, -445, 400 ), 300, 26, 145 ),
 		"cruiser" => new( new( -2015, 0, 165 ), 310, 40, 115 ),
+		"frigate" => new( new( -2030, 0, 118 ), 270, 36, 105 ),
 		"destroyer" => new( new( -1345, 0, 125 ), 200, 27, 90 ),
 		_ => new( new( -380, 0, 79 ), 200, 17, 80 ),
 	};

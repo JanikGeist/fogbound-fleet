@@ -4,7 +4,7 @@ namespace Schiffe.UI;
 /// Every control the game reads, as localization tokens for the Controls panel of the pause menu and the one-time controls hints.
 /// Keep it in step with the input code it mirrors: <c>MatchDirector</c> (aim, fire with Attack1 / Enter, Backspace takes back a
 /// salvo mark, 1 to 5 and R for fleet orders, L locks the camera), <c>ShotSkip</c> (Space / Attack1), <c>TacticalCamera</c> (Attack2 drag, wheel, Home, held Tab via
-/// <see cref="Schiffe.Game.KeyboardNav.OverviewKey"/>), <c>PlacementController</c> (drag, R / Attack2, Tab, arrows, Enter,
+/// <see cref="Schiffe.Game.KeyboardNav.OverviewKey"/>), <c>PlacementController</c> (drag, R / Attack2, Tab, X, arrows, Enter,
 /// Esc) and <c>BattleUi</c> (Esc). Attack1 and Attack2 are the left and right mouse buttons (<c>ProjectSettings/Input.config</c>).
 /// </summary>
 public static class ControlsList
@@ -74,11 +74,11 @@ public static class ControlsList
 	/// <summary>Placing the fleet.</summary>
 	public static readonly Section Placement = new( "controls.section.placement", new[]
 	{
-		R( "place.drag", Left, Drag ), R( "place.rotate", Right, Or, Key( "R" ) ), R( "place.cycle", Key( "Tab" ) ), R( "place.move", Arrows ), R( "place.confirm", Key( "Enter" ) ), R( "place.cancel", Key( "Esc" ) ),
+		R( "place.drag", Left, Drag ), R( "place.rotate", Right, Or, Key( "R" ) ), R( "place.cycle", Key( "Tab" ) ), R( "place.swap", Key( "X" ) ), R( "place.move", Arrows ), R( "place.confirm", Key( "Enter" ) ), R( "place.cancel", Key( "Esc" ) ),
 	} );
 
 	/// <summary>Menu access.</summary>
-	public static readonly Section General = new( "controls.section.general", new[] { R( "general.menu", Key( "Esc" ) ) } );
+	public static readonly Section General = new( "controls.section.general", new[] { R( "general.menu", Key( "Esc" ) ), R( "general.chat", Key( "T" ) ) } );
 
 	/// <summary>The rules of fleet orders in eight lines: the briefing before the first match, and a tab of the Controls panel.</summary>
 	public static readonly Row[] OrderRules =

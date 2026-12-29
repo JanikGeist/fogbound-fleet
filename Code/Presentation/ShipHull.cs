@@ -39,6 +39,20 @@ internal sealed class ShipHull
 	/// <summary>Sharpness of the bow (higher = fuller shoulders, finer tip).</summary>
 	public float BowPow { get; init; } = 1.7f;
 
+	/// <summary>Share of the length the modelled stem leans over from the waterline to the deck (<see cref="ModelledSideY"/>).</summary>
+	public float StemRake { get; init; } = 0.045f;
+
+	/// <summary>Shape of the modelled stem: 1 straight, above 1 hollow (a clipper bow).</summary>
+	public float StemCurve { get; init; } = 1f;
+
+	/// <summary>Height of a raised forecastle (0: none): the deck steps up by it forward of <see cref="StepAt"/>.</summary>
+	public float Step { get; init; }
+
+	/// <summary>Where the forecastle ends (fraction of length from the stern).</summary>
+	public float StepAt { get; init; }
+
+	private const float StepRun = 0.002f; // as STEP_RUN in tools/blender/shipkit.py
+
 	/// <summary>Fraction of the length.</summary>
 	public float S( float x ) => Math.Clamp( (x + (L * 0.5f)) / L, 0f, 1f );
 
@@ -74,7 +88,7 @@ internal sealed class ShipHull
 	{
 		var bow = BowRise * MathF.Pow( Smooth( (s - 0.5f) / 0.5f ), 2f );
 		var stern = SternRise * MathF.Pow( MathF.Max( 0f, 1f - (s / 0.25f) ), 2f );
-		return Freeboard * (1f + bow + stern) * (1f - (0.05f * MathF.Sin( MathF.PI * s )));
+		return (Freeboard * (1f + bow + stern) * (1f - (0.05f * MathF.Sin( MathF.PI * s )))) + (Step * Math.Clamp( (s - StepAt) / StepRun, 0f, 1f ));
 	}
 
 	/// <summary>Deck height at local <paramref name="x"/>.</summary>
@@ -101,7 +115,7 @@ internal sealed class ShipHull
 	{
 		var s = S( x );
 		var t = Math.Clamp( z / Top( s ), 0f, 1f );
-		var u = MathF.Min( 1f, s / (0.955f + (0.045f * t)) );
+		var u = MathF.Min( 1f, s / (1f - StemRake + (StemRake * MathF.Pow( t, StemCurve ))) );
 		var w = Half( u );
 		if ( u < 0.05f )
 		{

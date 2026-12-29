@@ -19,7 +19,9 @@ public sealed partial class MatchDirector
 	/// <param name="Quarter">The quarter it gave away, or null.</param>
 	/// <param name="Found">Ship cells a scan counted, or null before the count or for other orders.</param>
 	/// <param name="Acted">The enemy's or the player's emplacements that acted against it, or null.</param>
-	public readonly record struct OrderNotice( int Attacker, OrderKind Kind, int? Quarter, int? Found, EmplacementsActed Acted = null )
+	/// <param name="Echo">What a sonar heard, or null before the answer or for other orders.</param>
+	/// <param name="Jammed">True if a jamming station kept its area secret.</param>
+	public readonly record struct OrderNotice( int Attacker, OrderKind Kind, int? Quarter, int? Found, EmplacementsActed Acted = null, bool Jammed = false, SonarEcho Echo = null )
 	{
 		/// <summary>True for a spotter plane that was shot down: no count, the shot is still to come.</summary>
 		public bool IsShotDown => Kind == OrderKind.SpotterPlane && Acted is { CellsLeft.Length: 0 };
@@ -39,6 +41,7 @@ public sealed partial class MatchDirector
 	private IReadOnlyList<Coord> _aimOpen;
 	private FleetOrder _aimOrder;
 	private TargetBoard _aimBoard;
+	private Coord? _turnedFor; // the cell a bracket has turned to by itself; R turns it on from there
 	private OrderGiven _order;
 	private EmplacementsActed _acted;
 	private OrderNotice? _notice;
@@ -47,6 +50,9 @@ public sealed partial class MatchDirector
 	private float _minedAge;
 	private bool _ordersDirty = true;
 	private bool _orderThisTurn;
+	private bool _batteryShot; // the shots coming in now are those of a coastal battery
+	private int? _batterySeat; // whose battery it is, until its shots have been shown
+	private bool _batteryShown; // the broadside has been shown, the battery's shots are next or in the air
 	private float _hoveredFor;
 	private float _unhoveredFor;
 
@@ -79,6 +85,9 @@ public sealed partial class MatchDirector
 
 	/// <summary>Cells the aimed order covers and how many of them are not shot yet.</summary>
 	public (int Cells, int Open) AimedCells => (_aimCells?.Count ?? 0, _aimOpen?.Count ?? 0);
+
+	/// <summary>The cells to number: the marks of a rapid fire, or the shells of an aimed bracket that fall in any case.</summary>
+	private IReadOnlyList<Coord> NumberedCells => SelectedOrder == OrderKind.Bracket && _aimCells is not null ? _aimCells : RapidMarks;
 
 	/// <summary>True if turning changes the chosen order.</summary>
 	public bool CanTurnOrder => SelectedOrder is { } kind && SlotOf( kind ) is { } slot && OrderPattern.CanRotate( kind, slot.Strength );
@@ -122,6 +131,7 @@ public sealed partial class MatchDirector
 		}
 
 		SelectedOrder = null;
+		_turnedFor = null;
 		_rapid.Clear();
 		ClearAim();
 		return true;
@@ -147,16 +157,35 @@ public sealed partial class MatchDirector
 		}
 
 		var board = CachedEnemyBoard;
+		if ( kind == OrderKind.Bracket && _turnedFor != cell )
+		{
+			_turnedFor = cell;
+			OrderRotation = OrderPattern.BracketTurn( cell, OrderRotation, slot.Strength, board );
+		}
+
 		if ( _aimOrder is { } old && old.Kind == kind && old.Aim == cell && old.Rotation == OrderRotation && ReferenceEquals( _aimBoard, board ) )
 		{
 			return;
 		}
 
-		_aimOrder = FleetOrder.Aimed( kind, cell, OrderRotation );
 		_aimBoard = board;
-		_aimCells = OrderPattern.CellsOf( _aimOrder, slot.Strength, Session.Grid, board.HasEmplacements );
+		if ( kind == OrderKind.Sonar )
+		{
+			// The cell of the ping, and dashed the open cells in range it can't hear behind an island.
+			var range = Sonar.RangeOf( slot.Strength, Session.Grid );
+			_aimOrder = FleetOrder.Ping( cell ) with { Rotation = OrderRotation };
+			_aimOpen = Session.Grid.IsWater( cell ) ? new[] { cell } : Array.Empty<Coord>();
+			_aimCells = _aimOpen.Concat( Session.Grid.WaterCells.Where( c => _aimOpen.Count > 0 && c != cell && board.CanTarget( c )
+				&& Math.Max( Math.Abs( c.X - cell.X ), Math.Abs( c.Y - cell.Y ) ) <= range && !Sonar.Hears( Session.Grid, cell, c ) ) ).ToList();
+			var rings = _aimOpen.Count == 0 ? new List<List<Coord>>() : Enumerable.Range( 1, range ).Select( d => Sonar.Ring( board, cell, d ) ).ToList();
+			Battlefield.SetOrderAim( _aimOrder, _aimCells, _aimOpen, range, rings: rings );
+			return;
+		}
+
+		_aimOrder = FleetOrder.Aimed( kind, cell, OrderRotation );
+		_aimCells = OrderPattern.CellsOn( _aimOrder, slot.Strength, board );
 		_aimOpen = OrderPattern.OpenCells( _aimOrder, slot.Strength, board );
-		Battlefield.SetOrderAim( _aimOrder, _aimCells, _aimOpen );
+		Battlefield.SetOrderAim( _aimOrder, _aimCells, _aimOpen, reach: kind == OrderKind.Bracket ? OrderPattern.BracketReach( _aimOrder, slot.Strength, board ) : null );
 	}
 
 	/// <summary>Left click or Enter with an order chosen: gives it, or marks a cell of a rapid fire (the last mark fires).</summary>
@@ -196,7 +225,7 @@ public sealed partial class MatchDirector
 		}
 		else if ( _aimOrder is { } aimed && _aimOpen.Count > 0 )
 		{
-			order = aimed;
+			order = aimed.Kind == OrderKind.Sonar ? FleetOrder.Ping( aimed.Aim ) : aimed;
 		}
 		else
 		{
@@ -306,6 +335,9 @@ public sealed partial class MatchDirector
 		_mined = null;
 		_ordersDirty = true;
 		_orderThisTurn = false;
+		_batteryShot = false;
+		_batterySeat = null;
+		_batteryShown = false;
 	}
 
 	private void WatchOrders()
@@ -314,6 +346,8 @@ public sealed partial class MatchDirector
 		Battlefield.OrderPresented += OnOrderPresented;
 		Battlefield.ScanPresented -= OnScanPresented;
 		Battlefield.ScanPresented += OnScanPresented;
+		Battlefield.SonarPresented -= OnSonarPresented;
+		Battlefield.SonarPresented += OnSonarPresented;
 		Battlefield.EmplacementsPresented -= OnEmplacementsPresented;
 		Battlefield.EmplacementsPresented += OnEmplacementsPresented;
 	}
@@ -332,7 +366,7 @@ public sealed partial class MatchDirector
 	private void OnOrderPresented( OrderGiven order )
 	{
 		Feed?.AddOrder( order );
-		_notice = new OrderNotice( order.Attacker, order.Order.Kind, order.Quarter, null );
+		_notice = new OrderNotice( order.Attacker, order.Order.Kind, order.Quarter, null, Jammed: order.Jammer is not null );
 		_noticeAge = 0f;
 		if ( order.Attacker != MatchSession.HumanSeat )
 		{
@@ -351,6 +385,33 @@ public sealed partial class MatchDirector
 		}
 	}
 
+	private void OnSonarPresented( SonarResolved sonar )
+	{
+		Feed?.AddSonar( sonar.Echoes[0].Distance );
+		UiSounds.LogTick();
+		if ( _notice is { } n )
+		{
+			_notice = n with { Echo = sonar.Echoes[0] };
+			_noticeAge = 0f;
+		}
+	}
+
+	// A ping is a whole turn without a shot.
+	private void PresentSonar( SonarResolved sonar )
+	{
+		if ( _order is { } order )
+		{
+			_order = null;
+			if ( Cinematics != CinematicsMode.Off )
+			{
+				Presentation.Enqueue( new FramingStep( CameraPreset.Overview ) );
+			}
+
+			PresentOrder( order, new List<ShotSequence>(), null, sonar );
+			Presentation.Enqueue( new CueStep( () => Battlefield.LampsOut( sonar.Defender ) ) );
+		}
+	}
+
 	// A scan ends no turn, so nothing else would flush it.
 	private void PresentScan( ScanResolved scan )
 	{
@@ -366,11 +427,11 @@ public sealed partial class MatchDirector
 		}
 	}
 
-	private void PresentOrder( OrderGiven order, List<ShotSequence> shots, ScanResolved scan )
+	private void PresentOrder( OrderGiven order, List<ShotSequence> shots, ScanResolved scan, SonarResolved sonar = null )
 	{
 		var acted = _acted;
 		_acted = null;
-		Presentation.Enqueue( new OrderStep( Battlefield, order, acted, shots, scan, Cinematics, OrderStep.HasLaunchCamera( order, Cinematics ) ) );
+		Presentation.Enqueue( new OrderStep( Battlefield, order, acted, shots, scan, Cinematics, OrderStep.HasLaunchCamera( order, Cinematics ), sonar ) );
 		Presentation.Enqueue( new CueStep( () => Feed?.EndOrder() ) );
 	}
 

@@ -77,6 +77,24 @@ public enum CamoPattern
 
 	/// <summary>The white shoulders of a manta ray on the flight deck.</summary>
 	Manta = 24,
+
+	/// <summary>Black stripes in from both edges, a dark back, ringed funnels.</summary>
+	Tiger = 25,
+
+	/// <summary>Jagged bands of heat from amidships out to charcoal.</summary>
+	Wildfire = 26,
+
+	/// <summary>Glowing rings around the sonar dome, a sweep and a few contacts.</summary>
+	EchoSounder = 27,
+
+	/// <summary>Rows of feathers, a pale breast and a scarlet bow.</summary>
+	Frigatebird = 28,
+
+	/// <summary>A woven check with thin lines.</summary>
+	Tartan = 29,
+
+	/// <summary>Coloured panes between lead lines.</summary>
+	StainedGlass = 30,
 }
 
 /// <summary>
@@ -85,6 +103,12 @@ public enum CamoPattern
 /// </summary>
 public readonly record struct ShipCamo( CamoPattern Pattern, Color A, Color B, Color DeckA, Color DeckB )
 {
+	/// <summary>A third paint for the patterns from <see cref="CamoPattern.Tiger"/> on, the same on every part.</summary>
+	public Color C { get; init; }
+
+	/// <summary>A fourth one.</summary>
+	public Color D { get; init; }
+
 	/// <summary>The pattern of a camouflage id (<c>splinter</c>, <c>pack_ice</c>); anything else is <see cref="CamoPattern.None"/>.</summary>
 	public static CamoPattern Parse( string name ) =>
 		System.Enum.TryParse<CamoPattern>( name?.Trim().Replace( "_", "" ), true, out var p ) && System.Enum.IsDefined( p ) ? p : CamoPattern.None;

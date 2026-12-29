@@ -4,6 +4,8 @@
 	"ship.cruiser.name": "Kreuzer",
 	"ship.submarine.name": "U-Boot",
 	"ship.destroyer.name": "Zerstörer",
+	"ship.battlecruiser.name": "Schlachtkreuzer",
+	"ship.frigate.name": "Fregatte",
 	"rules.classic.name": "Klassisch",
 	"rules.classic.desc": "Ein Schuss pro Zug. Finde und versenke alle fünf Schiffe, bevor der Gegner deine versenkt.",
 	"rules.full_fleet.name": "Volle Flotte",

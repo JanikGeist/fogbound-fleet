@@ -30,7 +30,7 @@ public enum OrderState
 /// <param name="Kind">The order.</param>
 /// <param name="State">What the card shows.</param>
 /// <param name="Strength">Intact cells of the ship.</param>
-/// <param name="Cells">Cells the order covers now on the longer side of the map (rapid fire: shots).</param>
+/// <param name="Cells">Cells the order covers now on the longer side of the map (rapid fire and bracket: shots, sonar: how far it hears).</param>
 /// <param name="FullCells">The same for an undamaged ship.</param>
 /// <param name="Wait">Turns to play until it can be given (<see cref="OrderState.Cooldown"/>), otherwise 0.</param>
 /// <param name="Hurried">True if a hit in the enemy's last turn shortened the wait.</param>
@@ -39,8 +39,9 @@ public readonly record struct OrderSlot( OrderKind Kind, OrderState State, int S
 	/// <summary>True if the order can be given on the player's turn.</summary>
 	public bool IsUsable => State is OrderState.Ready or OrderState.Weakened;
 
-	/// <summary>The cards of a seat; empty when the rules have no orders. <paramref name="strengthOf"/> is the seat's own fleet.</summary>
-	public static IReadOnlyList<OrderSlot> For( CoreMatch match, int seat, Func<OrderKind, int> strengthOf )
+	/// <summary>The cards of a seat; empty when the rules have no orders. <paramref name="strengthOf"/> is the seat's own fleet and
+	/// <paramref name="kinds"/> the orders its ships give (null: those of the standard fleet).</summary>
+	public static IReadOnlyList<OrderSlot> For( CoreMatch match, int seat, Func<OrderKind, int> strengthOf, IReadOnlyList<OrderKind>? kinds = null )
 	{
 		if ( !match.Settings.Rules.FleetOrders )
 		{
@@ -49,19 +50,22 @@ public readonly record struct OrderSlot( OrderKind Kind, OrderState State, int S
 
 		var line = Math.Max( match.Settings.Grid.Width, match.Settings.Grid.Height );
 		var list = new List<OrderSlot>();
-		foreach ( var kind in FleetOrders.All )
+		foreach ( var kind in kinds ?? FleetOrders.Of( match.Settings.Rules ) )
 		{
 			var wait = match.OrderCooldown( seat, kind );
 			var length = OrderRequirements.LengthOf( kind );
 			var strength = strengthOf( kind );
-			var full = OrderPattern.Size( kind, length, line );
+			var full = Reach( kind, length );
 			var state = strength <= 0 ? OrderState.Lost
 				: !match.OrdersUnlocked ? OrderState.Locked
 				: wait > 0 ? OrderState.Cooldown
 				: strength < length ? OrderState.Weakened : OrderState.Ready;
-			list.Add( new OrderSlot( kind, state, strength, OrderPattern.Size( kind, strength, line ), full, state == OrderState.Cooldown ? wait : 0, state == OrderState.Cooldown && match.OrderCooldownCut( seat, kind ) ) );
+			list.Add( new OrderSlot( kind, state, strength, Reach( kind, strength ), full, state == OrderState.Cooldown ? wait : 0, state == OrderState.Cooldown && match.OrderCooldownCut( seat, kind ) ) );
 		}
 
 		return list;
+
+		int Reach( OrderKind kind, int strength ) => kind != OrderKind.Sonar ? OrderPattern.Size( kind, strength, line )
+			: strength <= 0 ? 0 : Sonar.RangeOf( strength, match.Settings.Grid );
 	}
 }

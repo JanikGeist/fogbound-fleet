@@ -16,10 +16,16 @@ public sealed class ServiceRecord
 	private readonly HashSet<string> _unlocked;
 	private readonly Dictionary<string, double> _stats;
 	private readonly Dictionary<string, int> _bought = new();
+	private readonly int _extra;
+	private readonly HashSet<string> _withheld = new();
 
-	/// <summary>Creates a record from the ids of the unlocked achievements and the sum of every stat.</summary>
-	public ServiceRecord( IEnumerable<string> unlocked, IEnumerable<KeyValuePair<string, double>> statSums )
+	/// <summary>
+	/// Creates a record from the ids of the unlocked achievements and the sum of every stat. <paramref name="extra"/> anchors come on top: those of a
+	/// test balance (ADR-0057) or given by the author (ADR-0058). The backend knows nothing like them.
+	/// </summary>
+	public ServiceRecord( IEnumerable<string> unlocked, IEnumerable<KeyValuePair<string, double>> statSums, int extra = 0 )
 	{
+		_extra = extra;
 		ArgumentNullException.ThrowIfNull( unlocked );
 		ArgumentNullException.ThrowIfNull( statSums );
 		_unlocked = new HashSet<string>( unlocked, StringComparer.OrdinalIgnoreCase );
@@ -57,7 +63,42 @@ public sealed class ServiceRecord
 			stats[ShopCatalogue.Purchase( item ).Key] = 1;
 		}
 
-		return new ServiceRecord( _unlocked, stats );
+		return Copy( stats, _extra );
+	}
+
+	/// <summary>
+	/// This record with what the author changed (<see cref="AccountChanges"/>): <paramref name="anchors"/> on top, items <paramref name="given"/> for nothing
+	/// or <paramref name="withheld"/>, and more <paramref name="achievements"/>, which pay their anchors. A withheld item gives back its price.
+	/// </summary>
+	internal ServiceRecord WithGrants( int anchors, IEnumerable<string> given, IReadOnlyCollection<string> withheld, IEnumerable<string> achievements )
+	{
+		var record = new ServiceRecord( _unlocked.Concat( achievements ), _stats, _extra + anchors );
+		record._withheld.UnionWith( withheld );
+		foreach ( var id in given )
+		{
+			record._bought.TryAdd( id, 0 ); // one that was bought stays paid
+		}
+
+		foreach ( var id in record._withheld )
+		{
+			record._bought.Remove( id );
+		}
+
+		return record;
+	}
+
+	/// <summary>A copy with other stats, which keeps what was given and withheld.</summary>
+	private ServiceRecord Copy( Dictionary<string, double> stats, int extra ) =>
+		new ServiceRecord( _unlocked, stats ).WithGrants( extra, _bought.Where( b => b.Value == 0 ).Select( b => b.Key ), _withheld, Array.Empty<string>() );
+
+	/// <summary>This record with <paramref name="anchors"/> more to spend, for a test balance.</summary>
+	public ServiceRecord WithExtra( int anchors ) => Copy( _stats, _extra + anchors );
+
+	/// <summary>This record with every achievement and shop item, and the same balance or more, for a test balance.</summary>
+	public ServiceRecord WithEverything()
+	{
+		var all = With( ShopCatalogue.All );
+		return new ServiceRecord( Achievements.All.Select( a => a.Id ), all._stats, _extra + ShopCatalogue.All.Where( i => !Owns( i.Id ) ).Sum( i => i.Price ) );
 	}
 
 	/// <summary>
@@ -81,11 +122,11 @@ public sealed class ServiceRecord
 		return open;
 	}
 
-	/// <summary>True when the item is not owned, the balance covers it, and the scheme an extra colour belongs to is owned.</summary>
+	/// <summary>True when the item is not owned or withheld, the balance covers it, and the scheme an extra colour belongs to is owned.</summary>
 	public bool CanBuy( ShopItem item, DateTime utcNow )
 	{
 		ArgumentNullException.ThrowIfNull( item );
-		return !Owns( item.Id ) && Balance( utcNow ) >= item.Price && (item.Parent is not { } parent || Owns( parent ));
+		return !Owns( item.Id ) && !_withheld.Contains( item.Id ) && Balance( utcNow ) >= item.Price && (item.Parent is not { } parent || Owns( parent ));
 	}
 
 	/// <summary>Anchors from achievements.</summary>
@@ -97,7 +138,7 @@ public sealed class ServiceRecord
 	/// </summary>
 	public int Balance( DateTime utcNow )
 	{
-		var total = AchievementAnchors;
+		var total = AchievementAnchors + _extra;
 		foreach ( var (name, sum) in _stats )
 		{
 			if ( !DailyChallenges.TryGetPaidDay( name, utcNow, out _ ) )

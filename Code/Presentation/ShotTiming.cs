@@ -50,6 +50,12 @@ public static class ShotTiming
 		return full * Scale( mode );
 	}
 
+	/// <summary>A coastal battery turns its turret before its shot.</summary>
+	public static float BatteryAim( CinematicsMode mode ) => 1.1f * Scale( mode );
+
+	/// <summary>From one shot of a coastal battery to the next: the gun is seen to recoil, then the turret turns again.</summary>
+	public static float BatteryPace( CinematicsMode mode ) => BatteryAim( mode ) + (0.3f * Scale( mode ));
+
 	/// <summary>Impact flash before the marker settles.</summary>
 	public static float Impact( CinematicsMode mode ) => 0.35f * Scale( mode );
 

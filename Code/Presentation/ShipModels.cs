@@ -38,7 +38,7 @@ internal sealed class ShipModelSet
 }
 
 /// <summary>
-/// The five ship classes as procedural meshes (ADR-0020): hull with flare and sheer, superstructure, funnels, turrets with barrels, masts
+/// The seven ship classes as procedural meshes (ADR-0020): hull with flare and sheer, superstructure, funnels, turrets with barrels, masts
 /// and deck details, 1930s–40s steel-navy look, no insignia. Local space: +X bow, +Y port, +Z up, waterline z = 0; hull length 86 % of
 /// the cells (room for foam), 40 m cells. Built lazily, once per class.
 /// </summary>
@@ -57,7 +57,9 @@ internal static class ShipModels
 		{
 			case "carrier":
 			case "battleship":
+			case "battlecruiser":
 			case "cruiser":
+			case "frigate":
 			case "submarine":
 			case "destroyer":
 				return id;
@@ -135,7 +137,9 @@ internal static class ShipModels
 	{
 		"carrier" => Carrier( b ),
 		"battleship" => Battleship( b ),
+		"battlecruiser" => Battlecruiser( b ),
 		"cruiser" => Cruiser( b ),
+		"frigate" => Frigate( b ),
 		"submarine" => Submarine( b ),
 		_ => Destroyer( b ),
 	};
@@ -400,6 +404,45 @@ internal static class ShipModels
 		return d;
 	}
 
+	/// <summary>As long as the battleship but slimmer: three twin turrets, a tall narrow tower, two funnels far apart (tools/blender/battlecruiser.py).</summary>
+	private static Design Battlecruiser( ShipMeshBuilder b )
+	{
+		const int cells = 4;
+		const float len = cells * CellSize * HullShare;
+		var h = new ShipHull
+		{
+			L = len, B = len / 8.3f, Freeboard = 180f, Draft = 235f, BowRise = 0.55f, BowFlare = 0.26f, Transom = 0.6f, BowStart = 0.5f,
+			StemRake = 0.062f, StemCurve = 1.7f,
+		};
+		h.Build( b );
+		var d = DesignOf( h, cells );
+
+		d.Muzzles.Add( Turret( b, P( 1560, 0, h.DeckZ( 1560 ) ), 0, 330, 2, 730, 23, 24, 5 ) );
+		d.Muzzles.Add( Turret( b, P( 1010, 0, h.DeckZ( 1010 ) ), 0, 330, 2, 730, 23, 122, 5 ) );
+		Turret( b, P( -1500, 0, h.DeckZ( -1500 ) ), 180, 330, 2, 730, 23, 24, 5 );
+
+		var z = h.DeckZ( -100 ) + 84;
+		b.Box( ShipPart.Superstructure, P( -215, 0, z - 45 ), P( 2030, 330, 90 ) );
+		var top = Tower( b, 500, 0, z, 260, 210, 160, 115, 110, 95 );
+		b.Box( ShipPart.Turret, P( 482, 0, top + 24 ), P( 100, 230, 48 ) );
+		Mast( b, 404, 0, top, 330, 0.12f );
+		Funnel( b, 205, 0, z, 100, 400, 0.2f );
+		Funnel( b, -590, 0, z, 100, 385, 0.2f );
+		Tower( b, -1018, 0, z, 295, 210, 90 );
+		Tripod( b, -950, z + 94, 440, 60 );
+		foreach ( var side in new[] { -1f, 1f } )
+		{
+			Boat( b, P( -150, side * 40, z ), 0, 270 );
+			Boat( b, P( -150, side * 114, z ), 0, 270 );
+			foreach ( var x in new[] { 650f, 440f, -960f, -1160f } )
+			{
+				Turret( b, P( x, side * (h.DeckHalf( x ) - 78), h.DeckZ( x ) ), side * (x > 0 ? 20 : 160), 105, 2, 145, 5, 0, 12 );
+			}
+		}
+
+		return d;
+	}
+
 	private static Design Carrier( ShipMeshBuilder b )
 	{
 		var h = Hull( 5, 8f, 190f, 250f, 0.14f, 0.12f, 0.85f, 0.6f );
@@ -510,6 +553,45 @@ internal static class ShipModels
 		}
 
 		Aircraft( b, P( -0.2f * L, 0, Z( -0.2f ) + 12 ), 0, 0.85f );
+		return d;
+	}
+
+	/// <summary>A small sub hunter: a long forecastle, a low quarterdeck with depth charges, one funnel, a tall mast (tools/blender/frigate.py).</summary>
+	private static Design Frigate( ShipMeshBuilder b )
+	{
+		const int cells = 3;
+		const float len = cells * CellSize * HullShare;
+		var h = new ShipHull
+		{
+			L = len, B = len / 8.8f, Freeboard = 118f, Draft = 180f, BowRise = 0.35f, BowFlare = 0.24f, Transom = 0.7f,
+			Step = 62f, StepAt = 1f / 3f,
+		};
+		h.Build( b );
+		var d = DesignOf( h, cells );
+
+		var z = h.DeckZ( 0 ) + 58;
+		d.Muzzles.Add( Turret( b, P( 1290, 0, h.DeckZ( 1290 ) ), 0, 190, 1, 330, 12, 12, 7 ) );
+		Turret( b, P( -900, 0, h.DeckZ( -900 ) + 74 ), 180, 170, 1, 290, 11, 10, 7 );
+		b.Box( ShipPart.Superstructure, P( 180, 0, z - 32 ), P( 1240, 224, 64 ) );
+		b.Box( ShipPart.Superstructure, P( -873, 0, h.DeckZ( -900 ) + 36 ), P( 334, 200, 76 ) );
+		Tower( b, 570, 0, z, 380, 200, 76, 82, 62 );
+		Mast( b, 250, 0, z, 870 );
+		Funnel( b, -40, 0, z, 92, 330, 0.12f );
+		AaMount( b, P( -340, 0, z ), 180, 130 );
+
+		// Depth charges: two racks over the stern, throwers along the sides.
+		foreach ( var side in new[] { -1f, 1f } )
+		{
+			b.Box( ShipPart.Funnel, P( -1795, side * 64, h.DeckZ( -1795 ) + 40 ), P( 470, 60, 44 ) );
+			Boat( b, P( -90, side * 172, h.DeckZ( -90 ) + 6 ), 0, 240 );
+			foreach ( var x in new[] { -1140f, -1270f, -1400f, -1530f } )
+			{
+				var y = side * (h.DeckHalf( x ) - 60);
+				b.Frustum( ShipPart.Funnel, P( x - 28, y, h.DeckZ( x ) + 60 ), P( x + 28, y, h.DeckZ( x ) + 60 ), 20, 20, 8 );
+				b.Frustum( ShipPart.Turret, P( x, y, h.DeckZ( x ) ), P( x, y, h.DeckZ( x ) + 44 ), 16, 13, 8 );
+			}
+		}
+
 		return d;
 	}
 

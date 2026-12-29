@@ -33,14 +33,20 @@ public sealed record ResolveCommand( int Seat, Coord Target, ShotResult Result, 
 /// <summary>
 /// The attacker gives an order instead of the normal shot. The match never sees fleets, so the attacker states the strength (intact cells
 /// of the ship giving it) and the quarter that ship is in (null only for orders that reveal none). Online both are verified at the final reveal.
+/// <paramref name="Jammer"/> is the cell of the attacker's own jamming station if it silences the order; there is no quarter then.
 /// </summary>
-public sealed record GiveOrderCommand( int Seat, FleetOrder Order, int Strength, int? Quarter ) : MatchCommand;
+public sealed record GiveOrderCommand( int Seat, FleetOrder Order, int Strength, int? Quarter, Coord? Jammer = null ) : MatchCommand;
 
 /// <summary>The defender answers a spotter plane: how many of the scanned unshot cells hold a ship.</summary>
 /// <param name="Seat">The defender.</param>
 /// <param name="Count">Ship cells among the scanned unshot cells.</param>
 /// <param name="Sites">Land cells in the area with an intact emplacement; null or empty for none.</param>
 public sealed record ResolveScanCommand( int Seat, int Count, Coord[]? Sites = null ) : MatchCommand;
+
+/// <summary>The defender answers a sonar.</summary>
+/// <param name="Seat">The defender.</param>
+/// <param name="Distances">Per ping, in the order of the order's targets: cells to the nearest ship it hears, or -1 for none (<see cref="Sonar"/>).</param>
+public sealed record ResolveSonarCommand( int Seat, int[] Distances ) : MatchCommand;
 
 /// <summary>
 /// The defender says which of its emplacements act against the order just given (empty for none). Sent for every order while there are

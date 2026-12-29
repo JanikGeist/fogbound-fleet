@@ -36,6 +36,7 @@ public sealed class OrderStep : IPresentationStep
 	private readonly EmplacementsActed _acted;
 	private readonly Coord[] _cells; // what the order still reaches; a scout that is shot down was on its way to all of them
 	private readonly ScanResolved _scan;
+	private readonly SonarResolved _sonar;
 	private readonly List<ShotSequence> _shots;
 	private readonly CinematicsMode _mode;
 	private readonly bool _launchCamera;
@@ -47,18 +48,20 @@ public sealed class OrderStep : IPresentationStep
 	private bool _announced;
 	private bool _lit;
 	private bool _scanShown;
+	private bool _sonarShown;
 	private bool _stopShown;
 	private bool _actedShown;
+	private bool _jamShown;
 	private bool _finished;
 	private float _lead;
 	private OrderFlyer _scout;
 	private ScoutPatrol _patrol;
 
 	/// <summary>
-	/// Creates the step for an order with the shots it led to, or the scan of a spotter plane. <paramref name="acted"/> are the emplacements
+	/// Creates the step for an order with the shots it led to, the scan of a spotter plane or the answer to a <paramref name="sonar"/>. <paramref name="acted"/> are the emplacements
 	/// that acted against it, or null; they can leave it without either.
 	/// </summary>
-	public OrderStep( BattlefieldView view, OrderGiven order, EmplacementsActed acted, List<ShotSequence> shots, ScanResolved scan, CinematicsMode mode, bool launchCamera = false )
+	public OrderStep( BattlefieldView view, OrderGiven order, EmplacementsActed acted, List<ShotSequence> shots, ScanResolved scan, CinematicsMode mode, bool launchCamera = false, SonarResolved sonar = null )
 	{
 		_launchCamera = launchCamera;
 		_view = view;
@@ -73,6 +76,7 @@ public sealed class OrderStep : IPresentationStep
 		}
 
 		_scan = scan;
+		_sonar = sonar;
 		_mode = mode;
 		Timeout = OrderTiming.Timeout( order.Order.Kind ) + (shots.Any( s => s.Sinks ) ? ShotTiming.SinkingTimeout : 0f) + (launchCamera ? CameraLeadIn : 0f);
 	}
@@ -146,7 +150,9 @@ public sealed class OrderStep : IPresentationStep
 
 		Announce();
 		Light();
+		ShowJammed();
 		ShowScan();
+		ShowSonar();
 		ShowActed();
 		foreach ( var s in _shots )
 		{
@@ -174,7 +180,7 @@ public sealed class OrderStep : IPresentationStep
 		}
 	}
 
-	private float End() => _lead + (_scan is not null || ShotDown ? OrderTiming.Total( OrderKind.SpotterPlane, 0, _mode )
+	private float End() => _lead + (_sonar is not null ? OrderTiming.Total( Kind, 0, _mode ) : _scan is not null || ShotDown ? OrderTiming.Total( OrderKind.SpotterPlane, 0, _mode )
 		: _shots.Count > 0 ? ShotTiming.Fire( _mode )
 		: Kind is OrderKind.AirStrike or OrderKind.Torpedo ? OrderTiming.Total( Kind, _cells.Max( IndexOf ) + 1, _mode ) : 0f);
 
@@ -200,6 +206,16 @@ public sealed class OrderStep : IPresentationStep
 		}
 	}
 
+	// Instead of the lamps: the attacker's own station keeps the order off the air.
+	private void ShowJammed()
+	{
+		if ( !_jamShown && _order.Jammer is { } station )
+		{
+			_jamShown = true;
+			_view.PresentJammed( _order.Attacker, station, _mode != CinematicsMode.Off );
+		}
+	}
+
 	private void ShowScan()
 	{
 		if ( !_scanShown && _scan is not null )
@@ -209,10 +225,25 @@ public sealed class OrderStep : IPresentationStep
 		}
 	}
 
+	private void ShowSonar()
+	{
+		if ( !_sonarShown && _sonar is not null )
+		{
+			_sonarShown = true;
+			_view.PresentSonar( _sonar );
+			if ( _sonar.Echoes[0] is { Distance: not null } echo )
+			{
+				BattleAudio.Current?.OrderCue( SoundIds.SonarEcho, _view.CellWorld( Defender, echo.Cell ), Role, ShotBeat.Miss );
+				CaptionBus.Show( CaptionKind.SonarEcho );
+			}
+		}
+	}
+
 	private void ShowActed()
 	{
 		if ( !_actedShown && _acted is not null )
 		{
+			Light(); // a coastal battery turns to the quarter; both are due at the same moment
 			_actedShown = true;
 			_view.PresentActed( _acted, Kind == OrderKind.SpotterPlane, _mode != CinematicsMode.Off );
 		}
@@ -238,8 +269,10 @@ public sealed class OrderStep : IPresentationStep
 		if ( _mode == CinematicsMode.Off )
 		{
 			Light();
+			ShowJammed();
 			ShowActed();
 			ShowScan();
+			ShowSonar();
 			foreach ( var s in _shots )
 			{
 				s.Delay = 0f;
@@ -254,6 +287,7 @@ public sealed class OrderStep : IPresentationStep
 		}
 
 		_beats.Add( (_lead + (0.5f * ShotTiming.Scale( _mode )), Light) );
+		_beats.Add( (_lead + (0.5f * ShotTiming.Scale( _mode )), ShowJammed) );
 		if ( _acted is not null )
 		{
 			// The guns open up when the planes come in, a net shows when the torpedo is in it, a listening post when the order is given.
@@ -274,6 +308,9 @@ public sealed class OrderStep : IPresentationStep
 				break;
 			case OrderKind.Torpedo:
 				PlanTorpedo();
+				break;
+			case OrderKind.Sonar:
+				PlanSonar();
 				break;
 			default:
 				PlanGuns();
@@ -332,7 +369,7 @@ public sealed class OrderStep : IPresentationStep
 			{
 				shot.Gun = new BattlefieldView.ShotLaunch( ship.Muzzle( i ), ship, true );
 			}
-			else if ( Kind == OrderKind.Broadside )
+			else if ( Kind is OrderKind.Broadside or OrderKind.Bracket )
 			{
 				// The guns stay unseen: the fog lights up where they fired.
 				var muzzle = from + new Vector3( 0, (i - ((_shots.Count - 1) * 0.5f)) * 420f, 420f );
@@ -340,6 +377,21 @@ public sealed class OrderStep : IPresentationStep
 				_beats.Add( (shot.Delay, () => _view.FogFlash( muzzle, 0.7f, 3.2f )) );
 			}
 		}
+	}
+
+	// ------------------------------------------------------------------ sonar
+
+	// The rings run out over the water from the pinged cell; the answer shows once they have.
+	private void PlanSonar()
+	{
+		var at = _view.CellWorld( Defender, _order.Order.Aim );
+		_beats.Add( (0f, () =>
+		{
+			_view.Fx.Ping( at );
+			BattleAudio.Current?.OrderCue( SoundIds.SonarPing, at, Role, ShotBeat.Miss );
+			CaptionBus.Show( CaptionKind.Sonar );
+		}) );
+		_beats.Add( (OrderTiming.Listen( _mode ), ShowSonar) );
 	}
 
 	// ------------------------------------------------------------------ lines

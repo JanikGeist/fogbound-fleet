@@ -17,13 +17,14 @@ namespace Schiffe.Game;
 public sealed class FleetPlacement
 {
 	private readonly ShipPlacement?[] _slots;
+	private readonly List<ShipClassDef> _classes;
 
-	/// <summary>Creates an empty placement for the rules on the grid.</summary>
-	public FleetPlacement( GridShape grid, RuleSet rules )
+	/// <summary>Creates an empty placement for the rules on the grid. <paramref name="ships"/>: the ships to start with (null: the standard fleet).</summary>
+	public FleetPlacement( GridShape grid, RuleSet rules, List<ShipClassDef>? ships = null )
 	{
 		Grid = grid;
 		Rules = rules;
-		Classes = rules.ExpandFleet();
+		_classes = ships ?? rules.ExpandFleet();
 		_slots = new ShipPlacement?[Classes.Count];
 	}
 
@@ -34,7 +35,7 @@ public sealed class FleetPlacement
 	public RuleSet Rules { get; }
 
 	/// <summary>Class of each slot.</summary>
-	public IReadOnlyList<ShipClassDef> Classes { get; }
+	public IReadOnlyList<ShipClassDef> Classes => _classes;
 
 	/// <summary>Number of slots.</summary>
 	public int Count => _slots.Length;
@@ -148,6 +149,35 @@ public sealed class FleetPlacement
 		return TryPlace( slot, p.Origin, o );
 	}
 
+	/// <summary>Every ship that fits a slot, the present one included; empty if there is nothing to choose.</summary>
+	public IReadOnlyList<ShipClassDef> ChoicesFor( int slot )
+	{
+		var length = _classes[slot].Length;
+		return Rules.HasChoice( length ) ? new List<ShipClassDef>( RuleSetPresets.Classes ).FindAll( c => c.Length == length ) : new List<ShipClassDef>();
+	}
+
+	/// <summary>True if this ship can take the slot: it is another one of the same length, and the fleet doesn't have it already.</summary>
+	public bool CanChoose( int slot, ShipClassDef ship )
+		=> ship != _classes[slot] && new List<ShipClassDef>( ChoicesFor( slot ) ).Contains( ship ) && _classes.FindAll( c => c == ship ).Count < Rules.MostOfOneClass( ship.Length );
+
+	/// <summary>Puts another ship into a slot. A placed ship stays where it lies, both have the same length. False if <see cref="CanChoose"/> says no.</summary>
+	public bool Choose( int slot, ShipClassDef ship )
+	{
+		if ( !CanChoose( slot, ship ) )
+		{
+			return false;
+		}
+
+		_classes[slot] = ship;
+		if ( _slots[slot] is { } p )
+		{
+			_slots[slot] = new ShipPlacement( ship.Id, p.Origin, p.Orientation, p.Length );
+		}
+
+		Changed?.Invoke();
+		return true;
+	}
+
 	/// <summary>Takes a ship off the grid.</summary>
 	public void Remove( int slot )
 	{
@@ -174,12 +204,12 @@ public sealed class FleetPlacement
 	/// <summary>Replaces the whole fleet with a valid random one. False (nothing changed) if the placer fails.</summary>
 	public bool Randomize( DeterministicRng rng )
 	{
-		if ( !RandomPlacer.TryPlace( Grid, Rules, rng, out var fleet ) )
+		if ( !RandomPlacer.TryPlace( Grid, Rules, rng, out var fleet, ships: _classes ) )
 		{
 			return false;
 		}
 
-		// RandomPlacer returns ships in rule-set order (ExpandFleet), the same order as the slots.
+		// RandomPlacer returns ships in the order of the classes, the same order as the slots.
 		var used = new bool[fleet.Count];
 		for ( var i = 0; i < _slots.Length; i++ )
 		{

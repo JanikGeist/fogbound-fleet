@@ -1,0 +1,169 @@
+@using Sandbox;
+@using Sandbox.UI;
+@using Schiffe.Core.Match;
+@using Schiffe.Game;
+@using Schiffe.Presentation;
+@inherits Panel
+@namespace Schiffe.UI
+
+@* The author's test tools (ADR-0057), in the menu (anchors) and in a match. Only the author sees it, so its texts are not localized. *@
+<root class="admin-panel @(Director?.ResultReady == true ? "away" : "")">
+	<button class="tab" tooltip="Test tools (F8)" onclick=@Toggle><i>build</i></button>
+	@if ( _open )
+	{
+		<div class="tools">
+			@if ( InBattle )
+			{
+				<label class="state @(Director.CanUseTools ? "" : "wait")">@State</label>
+				<div class="line">
+					<label class="what">Ready</label>
+					<button class="tool" tooltip="Orders and emplacements" onclick=@( () => Use( AdminAction.ReadyOrders, Me ) )>Mine</button>
+					<button class="tool" onclick=@( () => Use( AdminAction.ReadyOrders, Enemy ) )>Enemy</button>
+				</div>
+				<div class="line">
+					<label class="what">Undo hits</label>
+					<button class="tool" onclick=@( () => Use( AdminAction.ResetSide, Me ) )>Mine</button>
+					<button class="tool" onclick=@( () => Use( AdminAction.ResetSide, Enemy ) )>Enemy</button>
+				</div>
+				<div class="line">
+					<label class="what">Click</label>
+					<button class="tool @On( AdminTool.Shell )" onclick=@( () => Take( AdminTool.Shell ) )>Hit</button>
+					<button class="tool @On( AdminTool.Repair )" onclick=@( () => Take( AdminTool.Repair ) )>Repair</button>
+					<button class="tool @On( AdminTool.Move )" tooltip="Click a ship, then its new place. R turns it." onclick=@( () => Take( AdminTool.Move ) )>Move enemy</button>
+				</div>
+
+				<div class="line">
+					<label class="what">Enemy</label>
+					<button class="tool @(Director.ShowsEnemy ? "on" : "")" onclick=@ToggleEnemy>Show fleet</button>
+					@if ( Local is not null )
+					{
+						@foreach ( var b in Enum.GetValues<AiBehaviour>() )
+						{
+							var behaviour = b;
+							<button class="tool @(Local.AiBehaviour == b ? "on" : "")" onclick=@( () => Behave( behaviour ) )>@Name( b )</button>
+						}
+					}
+				</div>
+				<div class="line">
+					<label class="what">Match</label>
+					<button class="tool" onclick=@( () => Use( AdminAction.PassTurn, Director.CurrentSeat ) )>End turn</button>
+					<button class="tool" onclick=@( () => End( Me ) )>Win</button>
+					<button class="tool" onclick=@( () => End( Enemy ) )>Lose</button>
+					@if ( Local is not null )
+					{
+						<button class="tool" tooltip="Same seed, same enemy fleet" onclick=@Restart>Restart</button>
+					}
+				</div>
+			}
+
+			<div class="line">
+				<label class="what">Anchors</label>
+				<button class="tool" onclick=@( () => Anchors( () => AnchorLedger.Test( r => r.WithExtra( 1000 ) ) ) )>+1000</button>
+				<button class="tool" onclick=@( () => Anchors( () => AnchorLedger.Test( r => r.WithEverything() ) ) )>Own everything</button>
+				<button class="tool" onclick=@( () => Anchors( () => AnchorLedger.Test( _ => AnchorLedger.NewPlayer ) ) )>New player</button>
+				<button class="tool @(AnchorLedger.IsTest ? "" : "on")" tooltip="While a test balance is on, nothing is saved or sent" onclick=@( () => Anchors( () => AnchorLedger.Fake( null ) ) )>Real</button>
+			</div>
+			<div class="line">
+				<label class="what">Players</label>
+				<button class="tool @(_players ? "on" : "")" tooltip="Anchors, unlocks and stats of any player" onclick=@TogglePlayers>Change a player</button>
+			</div>
+		</div>
+		@if ( _players )
+		{
+			<AdminPlayerPanel />
+		}
+	}
+</root>
+
+@code
+{
+	/// <summary>The match, or null in the menu.</summary>
+	[Parameter] public MatchDirector Director { get; set; }
+
+	private const int Me = MatchSession.HumanSeat;
+	private const int Enemy = MatchSession.AiSeat;
+
+	private static bool _players;
+	private static bool _open; // stays through a change of scene
+
+	MatchSession Local => Director?.LocalMatch;
+
+	bool InBattle => Director is { Session: not null, Tutorial: null, Phase: MatchPhase.Battle, ResultReady: false };
+
+	string State => Director.CanUseTools ? "A match with test tools does not count."
+		: "Waiting for the move to finish.";
+
+	string On( AdminTool tool ) => Director.Tool == tool ? "on" : "";
+
+	static string Name( AiBehaviour b ) => b switch { AiBehaviour.Misses => "Always misses", AiBehaviour.Passes => "Passes", _ => "Plays" };
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( Input.Keyboard.Pressed( "f8" ) )
+		{
+			Toggle();
+		}
+	}
+
+	void Toggle()
+	{
+		UiSounds.Click();
+		_open = !_open;
+		if ( !_open && Director is { Tool: not AdminTool.None } )
+		{
+			Director.TakeTool( Director.Tool );
+		}
+	}
+
+	void TogglePlayers()
+	{
+		UiSounds.Click();
+		_players = !_players;
+	}
+
+	void Use( AdminAction action, int seat ) => Sound( Director.UseTool( action, seat ) );
+
+	void Take( AdminTool tool )
+	{
+		UiSounds.Click();
+		Director.TakeTool( tool );
+		if ( tool == AdminTool.Move && Director.Tool == tool )
+		{
+			Director.ShowsEnemy = true;
+		}
+	}
+
+	void ToggleEnemy()
+	{
+		UiSounds.Click();
+		Director.ShowsEnemy = !Director.ShowsEnemy;
+	}
+
+	void Behave( AiBehaviour behaviour )
+	{
+		UiSounds.Click();
+		Local.AiBehaviour = behaviour;
+	}
+
+	void End( int winner ) => Sound( Director.CanUseTools && Director.Session.EndNow( winner ) );
+
+	void Restart()
+	{
+		UiSounds.Click();
+		Director.StartMatch( Director.Settings );
+	}
+
+	void Anchors( Action change )
+	{
+		UiSounds.Click();
+		change();
+	}
+
+	static void Sound( bool worked )
+	{
+		if ( worked ) UiSounds.Click(); else UiSounds.Deny();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( _open, HashCode.Combine( InBattle, Director?.ResultReady, _players ), Director?.CanUseTools, Director?.Tool, Director?.ShowsEnemy, Local?.AiBehaviour, AnchorLedger.Version, Director?.Session );
+}

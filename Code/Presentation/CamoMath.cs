@@ -14,13 +14,20 @@ public static class CamoMath
 	public static float Seed( string classId ) => classId.Sum( ch => ch ) % 17;
 
 	/// <summary>Half the beam per class (<see cref="ClassIndex"/>), in half ship lengths.</summary>
-	private static readonly float[] Beam = { 0.194f, 0.195f, 0.125f, 0.052f, 0.113f };
+	private static readonly float[] Beam = { 0.194f, 0.195f, 0.125f, 0.052f, 0.113f, 0.124f, 0.114f };
 
 	/// <summary>Height of the deck edge per class, in half ship lengths.</summary>
-	private static readonly float[] DeckEdge = { 0.17f, 0.092f, 0.088f, 0.035f, 0.08f };
+	private static readonly float[] DeckEdge = { 0.17f, 0.092f, 0.088f, 0.035f, 0.08f, 0.08f, 0.085f };
 
 	/// <summary>How far some patterns are moved along the ship, per class.</summary>
-	private static readonly float[] Shift = { 0f, 0.02f, -0.02f, 0.03f, -0.03f };
+	private static readonly float[] Shift = { 0f, 0.02f, -0.02f, 0.03f, -0.03f, -0.01f, 0.01f };
+
+	/// <summary>Wildfire: how far each heat reaches from amidships.</summary>
+	private static readonly float[] Heat = { 0.36f, 0.28f, 0.205f, 0.135f, 0.065f };
+
+	/// <summary>Echo Sounder: the frigate's sonar dome along the ship, and the contacts (along the ship, across it in half beams).</summary>
+	private const float Dome = 0.783f;
+	private static readonly Vector2[] Blips = { new( 0.53f, 0.78f ), new( 0.63f, -0.76f ), new( 0.92f, 0.1f ), new( 0.13f, -0.4f ) };
 
 	/// <summary>Panel layouts, eight per class: start, lean, paint, height of the split (-1: none), its slope, paint below it.</summary>
 	private static readonly float[][] Panels =
@@ -64,6 +71,22 @@ public static class CamoMath
 		new[] { 0.57f, -0.9f, 2f, 0.5f, 2f, 1f },
 		new[] { 0.72f, 0.7f, 0f, -1f, 0f, 0f },
 		new[] { 0.85f, -0.8f, 1f, -1f, 0f, 1f },
+		new[] { 9f, 0f, 0f, -1f, 0f, 0f },
+		new[] { -1f, 0f, 2f, -1f, 0f, 2f },
+		new[] { 0.1f, 0.9f, 1f, -1f, 0f, 1f },
+		new[] { 0.24f, -0.8f, 0f, 0.6f, -2f, 2f },
+		new[] { 0.38f, 0.8f, 1f, -1f, 0f, 1f },
+		new[] { 0.51f, -1f, 2f, 0.5f, 2f, 0f },
+		new[] { 0.64f, 0.8f, 0f, -1f, 0f, 0f },
+		new[] { 0.77f, -0.7f, 1f, 0.6f, -2f, 2f },
+		new[] { 0.9f, 0.7f, 2f, -1f, 0f, 2f },
+		new[] { -1f, 0f, 0f, -1f, 0f, 0f },
+		new[] { 0.13f, -0.9f, 1f, -1f, 0f, 1f },
+		new[] { 0.28f, 0.8f, 2f, 0.5f, 2f, 0f },
+		new[] { 0.43f, -0.8f, 0f, -1f, 0f, 0f },
+		new[] { 0.56f, 0.9f, 1f, 0.6f, -2f, 2f },
+		new[] { 0.71f, -0.8f, 2f, -1f, 0f, 2f },
+		new[] { 0.86f, 0.7f, 0f, -1f, 0f, 0f },
 		new[] { 9f, 0f, 0f, -1f, 0f, 0f },
 	};
 
@@ -154,7 +177,8 @@ public static class CamoMath
 		}
 
 		var pixels = Schiffe.Core.Progress.ShopCatalogue.Needed( paint.Camo, paint.Colour ).Any() ? Unfolded( classId, paint ) : Amidships( classId, paint );
-		var texture = Texture.Create( SwatchWidth, SwatchHeight, ImageFormat.RGBA8888 ).WithData( pixels ).WithName( $"camo_{classId}_{paint.Camo}_{paint.Colour}" ).Finish();
+		var fine = pixels.Length / (SwatchWidth * SwatchHeight * 4) > 1 ? 2 : 1;
+		var texture = Texture.Create( SwatchWidth * fine, SwatchHeight * fine, ImageFormat.RGBA8888 ).WithData( pixels ).WithName( $"camo_{classId}_{paint.Camo}_{paint.Colour}" ).Finish();
 		return Swatches[(classId, paint)] = texture;
 	}
 
@@ -182,50 +206,62 @@ public static class CamoMath
 
 	private static byte[] Unfolded( string classId, ShipPaint paint )
 	{
-		const int deckRows = 50;
-		const int bootRows = 6;
 		var livery = ShipLivery.ForPaint( paint );
+		var fine = livery.Camo.Pattern < CamoPattern.Tiger ? 1 : 2; // the newer patterns have thin lines
+		var (width, height, deckRows, bootRows) = (SwatchWidth * fine, SwatchHeight * fine, 50 * fine, 6 * fine);
 		var c = ClassIndex( classId );
 		var seed = Seed( classId );
-		var data = new byte[SwatchWidth * SwatchHeight * 4];
-		for ( var y = 0; y < SwatchHeight; y++ )
+		var data = new byte[width * height * 4];
+		for ( var y = 0; y < height; y++ )
 		{
 			var deck = y < deckRows;
 			var part = deck ? ShipPart.Deck : ShipPart.Hull;
 			var own = livery.Of( part );
 			var (a, b) = livery.CamoOf( part );
-			for ( var x = 0; x < SwatchWidth; x++ )
+			var rich = livery.Camo.Pattern < CamoPattern.Tiger ? null : new[] { Linear( own ), Linear( a ), Linear( b ), Linear( livery.Camo.C ), Linear( livery.Camo.D ) };
+			for ( var x = 0; x < width; x++ )
 			{
-				if ( y >= SwatchHeight - bootRows )
+				if ( y >= height - bootRows )
 				{
-					Put( data, x, y, livery.Boot );
+					Put( data, x, y, livery.Boot, width );
 					continue;
 				}
 
 				var sum = new Vector3();
-				for ( var s = 0; s < 4; s++ )
+				for ( var s = 0; s < 4; s += rich is null ? 1 : 3 ) // the finer picture needs only two opposite corners
 				{
-					var along = (x + (s % 2 * 0.5f) + 0.25f) / SwatchWidth;
+					var along = (x + (s % 2 * 0.5f) + 0.25f) / width;
 					var down = y + (s / 2 * 0.5f) + 0.25f;
 					var skin = deck
 						? 0.25f - (Beam[c] * (0.5f - (down / deckRows)))
-						: 0.75f - (DeckEdge[c] * 0.5f * (1f - ((down - deckRows) / (SwatchHeight - bootRows - deckRows))));
+						: 0.75f - (DeckEdge[c] * 0.5f * (1f - ((down - deckRows) / (height - bootRows - deckRows))));
+					if ( rich is not null )
+					{
+						sum += Rich( livery.Camo.Pattern, along, skin, c, rich, 0.002f ) * 0.5f;
+						continue;
+					}
+
 					var hit = livery.Camo.Pattern >= CamoPattern.Cliffs ? Cover( livery.Camo.Pattern, along, skin, c, ShipCamo.PartIndex( part ) ) : PaintAt( livery.Camo.Pattern, along, skin, seed );
 					var colour = hit == 1 ? a : hit == 2 ? b : own;
 					sum += new Vector3( colour.r, colour.g, colour.b ) * 0.25f;
 				}
 
-				var light = y == deckRows ? 0.6f : 1f; // the deck edge
-				Put( data, x, y, new Color( sum.x * light, sum.y * light, sum.z * light ) );
+				if ( rich is not null )
+				{
+					sum = new Vector3( Gamma( sum.x ), Gamma( sum.y ), Gamma( sum.z ) );
+				}
+
+				var light = y >= deckRows && y < deckRows + fine ? 0.6f : 1f; // the deck edge
+				Put( data, x, y, new Color( sum.x * light, sum.y * light, sum.z * light ), width );
 			}
 		}
 
 		return data;
 	}
 
-	private static void Put( byte[] data, int x, int y, Color c )
+	private static void Put( byte[] data, int x, int y, Color c, int width = SwatchWidth )
 	{
-		var i = ((y * SwatchWidth) + x) * 4;
+		var i = ((y * width) + x) * 4;
 		data[i] = (byte)MathF.Min( 255f, c.r * SwatchGain * 255f );
 		data[i + 1] = (byte)MathF.Min( 255f, c.g * SwatchGain * 255f );
 		data[i + 2] = (byte)MathF.Min( 255f, c.b * SwatchGain * 255f );
@@ -509,7 +545,7 @@ public static class CamoMath
 
 			case CamoPattern.Koi:
 			{
-				var (sx, sy) = ((x * 6.8f) + (c * 7.3f) + 0.6f, ((top ? edge + beam - v : h) * 4.3f) + (c * 3.1f));
+				var (sx, sy) = ((x * 6.8f) + (c * 7.3f) + (c == 5 ? 60.6f : c == 6 ? 136.1f : 0.6f), ((top ? edge + beam - v : h) * 4.3f) + (c * 3.1f));
 				var (wx, wy) = (Noise( (sx * 1.5f) + 9f, (sy * 1.5f) + 9f ) * 0.8f, Noise( (sx * 1.5f) + 3f, (sy * 1.5f) + 31f ) * 0.8f);
 				if ( (Noise( (sx * 1.5f) + 50f + (wx * 1.3f), (sy * 1.5f) + 7f + (wy * 1.3f) ) * 0.88f) + (Noise( (sx * 5f) + 5f, (sy * 5f) + 70f ) * 0.12f) > 0.7f )
 				{
@@ -558,12 +594,12 @@ public static class CamoMath
 					return 1;
 				}
 
-				var size = c >= 3 ? 0.034f : 0.052f;
+				var size = c is 3 or 4 ? 0.034f : 0.052f;
 				var along = x * 2f;
 				var up = top ? beam - MathF.Abs( v ) : h;
-				var z = Frac( (x * (c <= 1 ? 4f : 5f)) + 0.1f );
+				var z = Frac( (x * (c is <= 1 or 5 ? 4f : 5f)) + 0.1f );
 				var wave = z < 0.72f ? MathF.Pow( z / 0.72f, 1.6f ) : MathF.Pow( (1f - z) / 0.28f, 0.8f );
-				var crest = top ? beam * (0.16f + (0.62f * wave)) : edge * ((c == 4 ? 0.72f : 0.56f) + (0.62f * wave));
+				var crest = top ? beam * (0.16f + (0.62f * wave)) : edge * ((c is 4 or 6 ? 0.72f : 0.56f) + (0.62f * wave));
 				if ( up > crest )
 				{
 					return 0;
@@ -696,6 +732,198 @@ public static class CamoMath
 				return 0;
 		}
 	}
+
+	/// <summary>
+	/// The patterns that blend more than two paints (from Tiger on); every step is explained at <c>Rich</c> in the shader. Hull and deck
+	/// only. Paints: the part's own colour, then A to D. All colours are linear.
+	/// </summary>
+	private static Vector3 Rich( CamoPattern pattern, float x, float y, int c, Vector3[] paints, float soft )
+	{
+		var (own, a, b, c3, d4) = (paints[0], paints[1], paints[2], paints[3], paints[4]);
+		var (beam, edge) = (Beam[c], DeckEdge[c]);
+		var top = y < 0.42f;
+		var v = (0.25f - y) * 2f;
+		var h = (0.75f - y) * 2f;
+		var n = top ? MathF.Abs( v ) / beam : 1f;
+		var t = top ? 1f : h / edge;
+		var over = top ? MathF.Abs( v ) : beam + edge - h;
+		var sway = top ? v * (1f - n) : 0f;
+		switch ( pattern )
+		{
+			case CamoPattern.Tiger:
+			{
+				var fur = !top && t < 0.54f + (0.08f * MathF.Sin( x * 17f )) ? b
+					: top && n < 0.2f * MathF.Sqrt( MathF.Max( 0f, MathF.Sin( x * 3.1416f ) ) ) ? Vector3.Lerp( own, a, 0.5f ) : own;
+				var inward = top ? 1f - n : Math.Clamp( 1f - t, 0f, 1f );
+				var cell = MathF.Floor( x * 27f );
+				for ( var i = -1; i <= 1; i++ )
+				{
+					var r = Hash( cell + i, 3f );
+					var far = Hash( cell + i, top && v < 0f ? 12f : 11f );
+					var reach = top ? 0.5f + (0.36f * far.x) : 0.45f + (0.45f * far.y);
+					var at = ((cell + i + 0.5f + ((r.x - 0.5f) * 0.35f)) / 27f) - (0.02f * inward) - (0.006f * MathF.Sin( (inward * 7f) + cell + i ));
+					if ( inward < reach && MathF.Abs( x - at ) < (0.0075f + (0.004f * r.y)) * MathF.Pow( 1f - (inward / reach), 0.6f ) )
+					{
+						fur = a;
+					}
+				}
+
+				return fur;
+			}
+
+			case CamoPattern.Wildfire:
+			{
+				var heat = own;
+				var along = x + (sway * 0.35f) - 0.47f;
+				for ( var i = 0; i < Heat.Length; i++ )
+				{
+					var r = Hash( i, along > 0f ? 5f : 8f );
+					var zig = MathF.Abs( (Frac( (over / (0.075f + (0.02f * r.y))) + r.x ) * 2f) - 1f ) - 0.5f;
+					var reach = Heat[i] + (zig * (0.05f - (0.005f * i)));
+					if ( MathF.Abs( along ) < reach )
+					{
+						heat = i switch { 0 => a, 1 => b, 2 => Vector3.Lerp( b, c3, 0.35f ), 3 => c3, _ => d4 };
+					}
+					else if ( MathF.Abs( along ) < reach + 0.009f )
+					{
+						heat = own * 0.4f;
+					}
+				}
+
+				return heat;
+			}
+
+			case CamoPattern.EchoSounder:
+			{
+				foreach ( var at in Blips )
+				{
+					var blip = new Vector2( (x - at.x) * 2f, v - (at.y * beam) ).Length;
+					if ( top && blip < 0.034f )
+					{
+						return blip < 0.019f ? b : Vector3.Lerp( own, a, 0.3f );
+					}
+				}
+
+				var from = new Vector2( (Dome - x) * 2f, top ? v : over );
+				var ring = MathF.Max( 0f, MathF.Round( (from.Length - 0.07f) / 0.1f ) );
+				var bold = ring - (4f * MathF.Floor( ring / 4f )) == 3f ? 0.013f : 0.0075f;
+				var glow = MathF.Abs( from.Length - 0.07f - (ring * 0.1f) ) < bold ? MathF.Max( 0.35f, 1f - (ring * 0.05f) ) : 0f;
+				var turn = MathF.Atan2( from.y, from.x ) - 0.12f;
+				if ( top && from.Length * MathF.Abs( turn ) < 0.007f )
+				{
+					glow = 1f;
+				}
+				else if ( top && turn is > 0f and < 0.5f )
+				{
+					glow = MathF.Max( glow, 0.32f * (1f - (turn / 0.5f)) );
+				}
+
+				return Vector3.Lerp( own, a, glow );
+			}
+
+			case CamoPattern.Frigatebird:
+			{
+				var throat = x - (top ? 0.715f + (0.05f * n * n) : 0.765f + (0.05f * (1f - t) * (1f - t)));
+				if ( throat > 0f )
+				{
+					return throat < 0.02f ? b * 0.3f : MathF.Abs( throat - 0.075f ) < 0.006f || MathF.Abs( throat - 0.135f ) < 0.006f ? Vector3.Lerp( b, c3, 0.3f ) : b;
+				}
+
+				var breast = Math.Clamp( (x - 0.46f) / 0.24f, 0f, 1f );
+				if ( top ? x < 0.16f && MathF.Abs( v ) < 0.26f * beam * (1f - (x / 0.16f)) : x > 0.46f && t < 0.72f * breast * breast * (3f - (2f * breast)) )
+				{
+					return c3;
+				}
+
+				var (sx, sy) = (x / 0.05f, over / ((beam + edge) / 3f));
+				for ( var i = 2; i >= -1; i-- )
+				{
+					var row = MathF.Floor( sx ) + i;
+					var odd = row - (2f * MathF.Floor( row * 0.5f ));
+					var across = Frac( sy + (odd * 0.5f) + 0.5f ) - 0.5f;
+					var inside = sx - row + (0.8f * MathF.Sqrt( MathF.Max( 0f, 1f - (4f * across * across) ) ));
+					if ( inside > 0f )
+					{
+						return inside < 0.15f ? a : row - (3f * MathF.Floor( row / 3f )) < 0.5f ? Vector3.Lerp( own, a, 0.3f ) : own;
+					}
+				}
+
+				return own;
+			}
+
+			case CamoPattern.Tartan:
+			{
+				const float sett = 0.3f;
+				var ux = MathF.Abs( Frac( (x * 2f / sett) + 0.7f ) - 0.5f ) * 64f;
+				var uy = MathF.Abs( Frac( (over / sett) + 0.5f ) - 0.5f ) * 64f;
+				var thread = Math.Clamp( 0.0045f / soft, 0f, 1f );
+				var cloth = Vector3.Lerp( own, a, uy is < 12f or (> 14.5f and < 17f) ? 0.45f : 0f );
+				cloth = Vector3.Lerp( cloth, a, ux is < 12f or (> 14.5f and < 17f) ? 0.65f : 0f );
+				if ( MathF.Min( MathF.Abs( ux - 29.5f ), MathF.Abs( uy - 29.5f ) ) < 0.9f )
+				{
+					cloth = Vector3.Lerp( cloth, c3, thread );
+				}
+
+				if ( MathF.Min( MathF.Abs( ux - 21f ), MathF.Abs( uy - 21f ) ) < 1.4f )
+				{
+					cloth = Vector3.Lerp( cloth, b, 0.5f + (0.5f * thread) );
+				}
+
+				return cloth * 0.87f; // the twill is too fine for a swatch
+			}
+
+			default: // Stained Glass
+			{
+				var size = c is 6 or 2 ? 0.09f : 0.085f;
+				var s = (new Vector2( x * 2f, top ? edge + beam - v : h ) / size) + new Vector2( c * 5.7f, 2.3f );
+				var cell = new Vector2( MathF.Floor( s.x ), MathF.Floor( s.y ) );
+				var to = new Vector2[9];
+				var near = 0;
+				for ( var i = 0; i < 9; i++ )
+				{
+					var g = cell + new Vector2( (i % 3) - 1, (i / 3) - 1 );
+					to[i] = g + new Vector2( 0.14f, 0.14f ) + (Hash( g.x, g.y ) * 0.72f) - s;
+					if ( to[i].LengthSquared < to[near].LengthSquared )
+					{
+						near = i;
+					}
+				}
+
+				var rim = 9f;
+				for ( var i = 0; i < 9; i++ )
+				{
+					if ( i != near )
+					{
+						rim = MathF.Min( rim, Vector2.Dot( (to[near] + to[i]) * 0.5f, (to[i] - to[near]).Normal ) );
+					}
+				}
+
+				if ( rim < 0.06f )
+				{
+					return own * 0.6f;
+				}
+
+				var id = cell + new Vector2( (near % 3) - 1, (near / 3) - 1 );
+				var pane = Math.Clamp( MathF.Floor( ((id.x - (c * 5.7f) + 0.5f) * size * 3f) + (Hash( id.x + 29f, id.y + 29f ).x * 2.6f) - 0.3f ), 0f, 7f ) switch
+				{
+					< 1f => a * new Vector3( 0.35f, 0.8f, 0.65f ),
+					< 2f => a,
+					< 3f => Vector3.Lerp( a, b, 0.5f ),
+					< 4f => b,
+					< 5f => c3,
+					< 6f => Vector3.Lerp( b, d4, 0.45f ),
+					< 7f => d4,
+					_ => Vector3.Lerp( d4, new Vector3( 0.7f, 0.7f, 0.7f ), 0.2f ),
+				};
+				var bright = Math.Clamp( (rim - 0.06f) / 0.34f, 0f, 1f );
+				return pane * (0.85f + (0.3f * bright * bright * (3f - (2f * bright))));
+			}
+		}
+	}
+
+	private static Vector3 Linear( Color c ) => new( MathF.Pow( c.r, 2.2f ), MathF.Pow( c.g, 2.2f ), MathF.Pow( c.b, 2.2f ) );
+
+	private static float Gamma( float v ) => MathF.Pow( v, 1f / 2.2f );
 
 	private static int Curve( float[][] bands, float at, float q, float bend )
 	{

@@ -13,6 +13,19 @@ using CoreMatch = Schiffe.Core.Match.Match;
 
 namespace Schiffe.Game;
 
+/// <summary>How the AI plays while the player tests something (ADR-0057).</summary>
+public enum AiBehaviour
+{
+	/// <summary>As always.</summary>
+	Normal = 0,
+
+	/// <summary>It shoots, but never at anything of the player, and gives no orders.</summary>
+	Misses = 1,
+
+	/// <summary>It passes every turn.</summary>
+	Passes = 2,
+}
+
 /// <summary>
 /// One match vs AI, without the engine: the Core <see cref="CoreMatch"/>, one <see cref="LocalFleetKeeper"/> per
 /// seat and one <see cref="ITurnSeat"/> per seat (architecture §4.2–4.3). It is ticked by the
@@ -34,11 +47,14 @@ public sealed class MatchSession : IMatchSession
 	private const ulong StreamHumanPlacement = 12;
 	private const ulong StreamAiEmplacements = 13;
 	private const ulong StreamHumanEmplacements = 14;
+	private const ulong StreamAiShips = 15;
+	private const ulong StreamHumanShips = 16;
 	private const ulong StreamSeat0Choice = 21;
 	private const ulong StreamSeat0Think = 22;
 	private const ulong StreamSeat1Choice = 31;
 	private const ulong StreamSeat1Think = 32;
 	private const ulong StreamTutorial = 41;
+	private const ulong StreamTestAi = 51;
 
 	private readonly LocalFleetKeeper?[] _keepers = new LocalFleetKeeper?[2];
 	private readonly ITurnSeat[] _seats = new ITurnSeat[2];
@@ -47,8 +63,12 @@ public sealed class MatchSession : IMatchSession
 	private readonly int[] _shots = new int[2];
 	private readonly DeterministicRng _humanPlacementRng;
 	private readonly DeterministicRng _humanEmplacementRng;
+	private OrderKind[]? _orders;
 	private bool _turnBegun;
 	private bool _presentationIdle = true;
+	private DeterministicRng? _testRng;
+	private bool _tested;
+	private AiBehaviour _aiBehaviour;
 
 	/// <summary>Creates the match, places the AI fleet and a random fleet for the player (placement phase).</summary>
 	public MatchSession( ResolvedMatchSetup settings )
@@ -60,7 +80,8 @@ public sealed class MatchSession : IMatchSession
 
 		Tutorial = settings.Source.Tutorial ? new TutorialGuide( settings.Grid ) : null;
 		var aiFleet = Tutorial is not null ? new Fleet( TutorialGuide.EnemyShips ) : null;
-		if ( aiFleet is null && !AiPlacement.TryPlace( settings.Grid, settings.Rules, new DeterministicRng( seed, StreamAiPlacement ), out aiFleet ) )
+		if ( aiFleet is null && !AiPlacement.TryPlace( settings.Grid, settings.Rules, AiPlacement.ChooseShips( settings.Rules, settings.Source.Difficulty, new DeterministicRng( seed, StreamAiShips ) ),
+			new DeterministicRng( seed, StreamAiPlacement ), out aiFleet ) )
 		{
 			throw new InvalidOperationException( $"no fleet fits rules '{settings.Rules.Id}' on map '{settings.Source.MapId}'" );
 		}
@@ -81,11 +102,13 @@ public sealed class MatchSession : IMatchSession
 			: new LocalHumanController();
 
 		_humanPlacementRng = new DeterministicRng( seed, StreamHumanPlacement );
-		Placement = new FleetPlacement( settings.Grid, settings.Rules );
+		var ships = settings.Source.AutoPlayHuman is { } player ? AiPlacement.ChooseShips( settings.Rules, player, new DeterministicRng( seed, StreamHumanShips ) )
+			: settings.Rules.FleetOf( (settings.Source.Ships ?? "").Split( ',' ) );
+		Placement = new FleetPlacement( settings.Grid, settings.Rules, ships );
 		Placement.Randomize( _humanPlacementRng );
 		_humanEmplacementRng = new DeterministicRng( seed, StreamHumanEmplacements );
-		Emplacements = new EmplacementPlacement( settings.Grid, Match.HasEmplacements, Placement.HasShip );
-		Placement.Changed += Emplacements.ClearCoveredMine;
+		Emplacements = new EmplacementPlacement( settings.Grid, Match.HasEmplacements, Placement.HasShip, Tutorial is null ? null : TutorialGuide.Choices );
+		Placement.Changed += Emplacements.ClearCovered;
 		Emplacements.Randomize( _humanEmplacementRng );
 
 		if ( settings.Source.AutoPlayHuman is not null )
@@ -253,7 +276,7 @@ public sealed class MatchSession : IMatchSession
 	}
 
 	/// <inheritdoc />
-	public IReadOnlyList<OrderSlot> Orders => _keepers[HumanSeat] is { } keeper ? OrderSlot.For( Match, HumanSeat, keeper.StrengthOf ) : Array.Empty<OrderSlot>();
+	public IReadOnlyList<OrderSlot> Orders => _keepers[HumanSeat] is { } keeper ? OrderSlot.For( Match, HumanSeat, keeper.StrengthOf, _orders ??= FleetOrders.Of( keeper.Fleet ) ) : Array.Empty<OrderSlot>();
 
 	/// <inheritdoc />
 	public bool RequestOrder( FleetOrder order )
@@ -289,6 +312,97 @@ public sealed class MatchSession : IMatchSession
 		}
 	}
 
+	// ------------------------------------------------------------------ test tools (ADR-0057)
+
+	/// <inheritdoc />
+	public bool ToolsUsed => _tested || Match.ToolsUsed;
+
+	/// <inheritdoc />
+	public bool CanUseTools => Tutorial is null && Phase == MatchPhase.Battle && IsAwaitingShot && Match.CounterTargets is null && _presentationIdle;
+
+	/// <summary>Test tool: how the AI plays from now on.</summary>
+	public AiBehaviour AiBehaviour
+	{
+		get => _aiBehaviour;
+		set
+		{
+			_tested |= value != _aiBehaviour;
+			_aiBehaviour = value;
+		}
+	}
+
+	/// <summary>Test tool: the AI's fleet and emplacements while the match runs.</summary>
+	public (IReadOnlyList<ShipPlacement> Ships, IReadOnlyList<Emplacement> Emplacements) LookAtEnemy()
+	{
+		_tested = true;
+		return (_keepers[AiSeat]!.Fleet.Ships, _keepers[AiSeat]!.Emplacements);
+	}
+
+	(IReadOnlyList<ShipPlacement> Ships, IReadOnlyList<Emplacement> Emplacements)? IMatchSession.LookAtEnemy() => LookAtEnemy();
+
+	/// <inheritdoc />
+	public bool UseTool( AdminAction action, int seat, Coord? cell = null )
+		=> CanUseTools && AdminTools.Plan( Match, action, seat, _keepers[seat], cell ) is { } command && Apply( command );
+
+	/// <summary>Test tool: whether <see cref="MoveEnemyShip"/> would work.</summary>
+	public bool CanMoveEnemyShip( int index, Coord origin, Orientation orientation ) => CanUseTools && _keepers[AiSeat]!.Copy().TryMove( index, origin, orientation );
+
+	/// <summary>Test tool: moves a ship of the AI that was not hit yet. False if it can't lie there.</summary>
+	public bool MoveEnemyShip( int index, Coord origin, Orientation orientation )
+	{
+		if ( !CanUseTools || !_keepers[AiSeat]!.TryMove( index, origin, orientation ) )
+		{
+			return false;
+		}
+
+		return Apply( new AdminCommand( AiSeat, AdminAction.ForgetArea, Ship: _keepers[AiSeat]!.Fleet[index].ClassId ) );
+	}
+
+	/// <summary>Test tool: ends the match with <paramref name="winner"/>.</summary>
+	public bool EndNow( int winner ) => UseTool( AdminAction.Defeat, 1 - winner );
+
+	private bool Apply( AdminCommand command )
+	{
+		if ( Match.CheckAdmin( command ) is not null )
+		{
+			return false;
+		}
+
+		_keepers[command.Seat]!.Follow( command );
+		_turnBegun = false; // whoever's turn it is decides again, from the changed boards
+		Human?.Stop();
+		return Execute( Match.Execute( command ) );
+	}
+
+	// As many random cells of open water without anything of the player as the turn has shots; null if there are too few.
+	private Coord[]? HarmlessTargets()
+	{
+		var board = Match.TargetBoardOf( AiSeat );
+		var open = new List<Coord>();
+		foreach ( var c in Grid.WaterCells )
+		{
+			if ( board.CanTarget( c ) && !IsTakenByPlayer( c ) )
+			{
+				open.Add( c );
+			}
+		}
+
+		var targets = new Coord[Math.Min( Match.ShotsRequired, board.Count( CellState.Unknown ) )];
+		if ( open.Count < targets.Length )
+		{
+			return null;
+		}
+
+		for ( var i = 0; i < targets.Length; i++ )
+		{
+			var at = (_testRng ??= new DeterministicRng( Settings.Core.Seed, StreamTestAi )).NextInt( open.Count );
+			targets[i] = open[at];
+			open.RemoveAt( at );
+		}
+
+		return targets;
+	}
+
 	private bool IsTakenByPlayer( Coord c )
 	{
 		var keeper = _keepers[HumanSeat]!;
@@ -311,6 +425,17 @@ public sealed class MatchSession : IMatchSession
 		}
 
 		var seat = CurrentSeat;
+		if ( Match.CounterTargets is { } battery )
+		{
+			_lastVolley.Clear();
+			if ( Execute( Match.FireSalvo( seat, battery ) ) )
+			{
+				AnswerShots(); // a coastal battery fires by itself; the turn begins once that has been shown
+			}
+
+			return;
+		}
+
 		var controller = _seats[seat];
 		if ( !_turnBegun )
 		{
@@ -325,8 +450,24 @@ public sealed class MatchSession : IMatchSession
 		}
 
 		_turnBegun = false;
-		var defender = 1 - seat;
-		var keeper = _keepers[defender]!;
+		if ( seat == AiSeat && _aiBehaviour != AiBehaviour.Normal )
+		{
+			_lastVolley.Clear();
+			if ( _aiBehaviour == AiBehaviour.Misses && HarmlessTargets() is { } harmless )
+			{
+				if ( Execute( Match.FireSalvo( seat, harmless ) ) )
+				{
+					AnswerShots();
+				}
+			}
+			else
+			{
+				Execute( Match.Execute( new AdminCommand( seat, AdminAction.PassTurn ) ) );
+			}
+
+			return;
+		}
+
 		if ( Match.AvailableOrders( seat, _keepers[seat]! ) is { Count: > 0 } available && controller.ChooseOrder( BoardOf( seat ), Rules, available ) is { } order )
 		{
 			_lastVolley.Clear();
@@ -358,6 +499,13 @@ public sealed class MatchSession : IMatchSession
 			}
 		}
 
+		AnswerShots();
+	}
+
+	private void AnswerShots()
+	{
+		var defender = Match.Resolver;
+		var keeper = _keepers[defender]!;
 		while ( Match.Step == BattleStep.AwaitingResolution )
 		{
 			var cell = Match.NextPendingShot!.Value;
@@ -386,6 +534,9 @@ public sealed class MatchSession : IMatchSession
 					break;
 				case ShipSunk { Placement: { } p } s:
 					_revealed[s.Attacker].Add( p );
+					break;
+				case AdminActed a:
+					a.Command.CorrectRevealed( _revealed[1 - a.Command.Seat] );
 					break;
 			}
 

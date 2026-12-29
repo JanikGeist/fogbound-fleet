@@ -45,6 +45,9 @@ public enum BattleStep
 
 	/// <summary>A listening post acted; the attacker has to name a smaller area.</summary>
 	AwaitingArea = 5,
+
+	/// <summary>A sonar pinged; the defender has to say how far away the nearest ships are.</summary>
+	AwaitingSonar = 6,
 }
 
 /// <summary>Why a match ended.</summary>
@@ -125,6 +128,9 @@ public enum RejectReason
 
 	/// <summary>Every cell the order covers was shot before.</summary>
 	OrderWithoutTarget,
+
+	/// <summary>A coastal battery fires at the cells the rules chose (<see cref="Match.CounterTargets"/>).</summary>
+	NotTheBatterysTarget,
 }
 
 /// <summary>Outcome of a command.</summary>

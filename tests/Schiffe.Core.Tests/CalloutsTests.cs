@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Schiffe.Core.Orders;
+using Schiffe.Core.Rules;
 using Schiffe.Core.Settings;
 
 namespace Schiffe.Core.Tests;
@@ -7,7 +8,7 @@ namespace Schiffe.Core.Tests;
 [TestClass]
 public class CalloutsTests
 {
-	private static readonly string?[] Classes = { "carrier", "battleship", "cruiser", "submarine", "destroyer", null };
+	private static readonly string?[] Classes = { "carrier", "battleship", "battlecruiser", "cruiser", "submarine", "frigate", "destroyer", null };
 
 	[TestMethod]
 	public void OnlyMoreImportantNewsCutsALineOff()
@@ -55,7 +56,7 @@ public class CalloutsTests
 		Assert.IsTrue( missed is >= 5 and <= 12, $"missed {missed}" );
 	}
 
-	/// <summary>Every callout has a phrase and a recording with existing takes in every language.</summary>
+	/// <summary>Every callout has a phrase and a recording with existing takes in every language. The orders of the new ships have none yet: no rule set of the game has them.</summary>
 	[TestMethod]
 	public void EveryCalloutIsWrittenAndRecorded()
 	{
@@ -65,7 +66,7 @@ public class CalloutsTests
 			var phrases = File.ReadAllText( Path.Combine( root, "Assets", "localization", lang, "audio.json" ) );
 			foreach ( var kind in Enum.GetValues<CalloutKind>() )
 			{
-				foreach ( var (own, order) in Enum.GetValues<OrderKind>().SelectMany( o => new[] { (true, o), (false, o) } ) )
+				foreach ( var (own, order) in FleetOrders.All.SelectMany( o => new[] { (true, o), (false, o) } ) )
 				{
 					StringAssert.Contains( phrases, $"\"{Callouts.Token( kind, own, order )}\"" );
 					foreach ( var ship in Classes )

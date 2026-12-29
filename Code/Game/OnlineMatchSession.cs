@@ -34,6 +34,7 @@ public sealed class OnlineMatchSession : IMatchSession
 {
 	private const ulong StreamPlacement = 12;
 	private const ulong StreamEmplacements = 14;
+	private const ulong StreamShips = 16;
 	private const ulong StreamChoice = 21;
 	private const ulong StreamThink = 22;
 
@@ -53,6 +54,7 @@ public sealed class OnlineMatchSession : IMatchSession
 	private bool _turnBegun;
 	private bool _firedThisTurn;
 	private OrderKind? _lastOrder;
+	private OrderKind[]? _orders;
 	private bool _presentationIdle = true;
 	private bool _localReady;
 	private double _graceDeadline;
@@ -83,13 +85,16 @@ public sealed class OnlineMatchSession : IMatchSession
 		_round = round;
 		_send = send;
 		_placementRng = new DeterministicRng( placementSeed, StreamPlacement );
-		Placement = new FleetPlacement( Grid, settings.Rules );
+		Directives = directives ?? new OnlineDirectives();
+		var ships = Directives.AutoPlay is { } player ? AiPlacement.ChooseShips( settings.Rules, player, new DeterministicRng( placementSeed, StreamShips ) )
+			: settings.Rules.FleetOf( (settings.Source.Ships ?? "").Split( ',' ) );
+		Placement = new FleetPlacement( Grid, settings.Rules, ships );
+		_core.ChosenShips = () => new List<ShipClassDef>( Placement.Classes );
 		Placement.Randomize( _placementRng );
 		_emplacementRng = new DeterministicRng( placementSeed, StreamEmplacements );
 		Emplacements = new EmplacementPlacement( Grid, new TargetBoard( Grid, settings.Rules ).HasEmplacements, Placement.HasShip );
-		Placement.Changed += Emplacements.ClearCoveredMine;
+		Placement.Changed += Emplacements.ClearCovered;
 		Emplacements.Randomize( _emplacementRng );
-		Directives = directives ?? new OnlineDirectives();
 		if ( Directives.AutoPlay is { } auto )
 		{
 			_auto = new AiController( AiFactory.Create( auto ), new DeterministicRng( placementSeed, StreamChoice ), new DeterministicRng( placementSeed, StreamThink ) );
@@ -132,7 +137,10 @@ public sealed class OnlineMatchSession : IMatchSession
 	public bool LocalReady => _localReady || _core.LocalFleet is not null;
 
 	/// <summary>True once the opponent's fleet is committed.</summary>
-	public bool OpponentReady => _core.Match?.IsCommitted( _core.OpponentSeat ) ?? false;
+	public bool OpponentReady => _core.OpponentCommitted;
+
+	/// <summary>True while the locked fleet can still be taken back.</summary>
+	public bool CanUnready => _core.CanWithdrawFleet;
 
 	/// <summary>The match config is settled; the placement phase is on.</summary>
 	public bool HasConfig { get; private set; }
@@ -337,7 +345,7 @@ public sealed class OnlineMatchSession : IMatchSession
 	public IReadOnlyList<ShotResolved> LastVolley => _lastVolley;
 
 	/// <inheritdoc />
-	public bool IsInputUnlocked => _human is { IsPicking: true } && _presentationIdle && !_firedThisTurn && IsAwaitingShot && _core.Match!.CurrentSeat == _core.LocalSeat;
+	public bool IsInputUnlocked => _human is { IsPicking: true } && _presentationIdle && !_firedThisTurn && !_core.IsWaitingForHost && IsAwaitingShot && _core.Match!.CurrentSeat == _core.LocalSeat && _core.Match.CounterTargets is null;
 
 	/// <inheritdoc />
 	public TargetBoard BoardOf( int attacker ) => _core.Match is { } m ? m.TargetBoardOf( Real( attacker ) ) : new TargetBoard( Grid, Rules );
@@ -383,6 +391,14 @@ public sealed class OnlineMatchSession : IMatchSession
 		return ok;
 	}
 
+	/// <summary>Takes Ready back, to place again. The fleet unlocks once the opponent's side agreed (a round trip).</summary>
+	public bool Unready()
+	{
+		var ok = _core.WithdrawFleet();
+		Pump();
+		return ok;
+	}
+
 	/// <inheritdoc />
 	public bool RequestFire( Coord cell )
 	{
@@ -396,7 +412,7 @@ public sealed class OnlineMatchSession : IMatchSession
 	}
 
 	/// <inheritdoc />
-	public IReadOnlyList<OrderSlot> Orders => _core.Match is { } m && _core.LocalFleet is not null ? OrderSlot.For( m, _core.LocalSeat, _core.StrengthOf ) : Array.Empty<OrderSlot>();
+	public IReadOnlyList<OrderSlot> Orders => _core.Match is { } m && _core.LocalFleet is { } fleet ? OrderSlot.For( m, _core.LocalSeat, _core.StrengthOf, _orders ??= FleetOrders.Of( fleet ) ) : Array.Empty<OrderSlot>();
 
 	/// <inheritdoc />
 	public bool RequestOrder( FleetOrder order )
@@ -409,6 +425,58 @@ public sealed class OnlineMatchSession : IMatchSession
 		TryPlayTurn( 0f );
 		return _firedThisTurn;
 	}
+
+	/// <inheritdoc />
+	public bool ToolsUsed => _core.ToolsUsed;
+
+	/// <inheritdoc />
+	public bool CanUseTools => _presentationIdle && !_firedThisTurn && _core.CanUseTools;
+
+	/// <inheritdoc />
+	public bool UseTool( AdminAction action, int seat, Coord? cell = null )
+	{
+		if ( !CanUseTools || !_core.TryTool( action, Real( seat ), cell ) )
+		{
+			return false;
+		}
+
+		Pump();
+		return true;
+	}
+
+	/// <inheritdoc />
+	public (IReadOnlyList<ShipPlacement> Ships, IReadOnlyList<Emplacement> Emplacements)? LookAtEnemy()
+	{
+		if ( _core.ShownFleet is { } fleet )
+		{
+			return (fleet, _core.ShownEmplacements);
+		}
+
+		if ( !_core.AwaitsFleet )
+		{
+			UseTool( AdminAction.ShowFleet, MatchSession.AiSeat );
+		}
+
+		return null;
+	}
+
+	/// <inheritdoc />
+	public bool CanMoveEnemyShip( int index, Coord origin, Orientation orientation ) => CanUseTools && _core.CanMove( _core.OpponentSeat, index, origin, orientation );
+
+	/// <inheritdoc />
+	public bool MoveEnemyShip( int index, Coord origin, Orientation orientation )
+	{
+		if ( !CanUseTools || !_core.TryMove( _core.OpponentSeat, index, origin, orientation ) )
+		{
+			return false;
+		}
+
+		Pump();
+		return true;
+	}
+
+	/// <inheritdoc />
+	public bool EndNow( int winner ) => UseTool( AdminAction.Defeat, 1 - winner );
 
 	/// <inheritdoc />
 	public bool CancelPick( Coord cell ) => IsInputUnlocked && _human!.Unrequest( cell );
@@ -460,8 +528,23 @@ public sealed class OnlineMatchSession : IMatchSession
 
 	private void TryPlayTurn( float dt )
 	{
-		if ( !IsAwaitingShot || _core.Match!.CurrentSeat != _core.LocalSeat || !_presentationIdle || _firedThisTurn )
+		if ( !IsAwaitingShot || _core.Match!.CurrentSeat != _core.LocalSeat || !_presentationIdle || _firedThisTurn || _core.IsWaitingForHost )
 		{
+			return;
+		}
+
+		if ( _core.Match.CounterTargets is { } battery )
+		{
+			if ( _core.TryFire( battery ).IsAccepted )
+			{
+				_firedThisTurn = true; // a coastal battery fires by itself; the turn begins once that has been shown
+				Pump();
+			}
+			else
+			{
+				RejectedCommands++;
+			}
+
 			return;
 		}
 
@@ -512,6 +595,10 @@ public sealed class OnlineMatchSession : IMatchSession
 					AutoPlaced = true;
 					_autoPlacedAt = _clock.Seconds;
 					Emplacements.Set( _core.LocalEmplacements );
+					break;
+				case Schiffe.Core.Online.FleetWithdrawn:
+					_localReady = false;
+					_orders = null; // the next fleet may have other ships
 					break;
 				case PeerConnectionLost l:
 					_graceDeadline = _clock.Seconds + l.GraceSeconds;
@@ -579,12 +666,23 @@ public sealed class OnlineMatchSession : IMatchSession
 
 				Raise( a with { Defender = View( a.Defender ) } );
 				return;
+			case AdminActed a:
+				_turnBegun = false;
+				_firedThisTurn = false;
+				_human?.Stop();
+				var tool = a.Command with { Seat = View( a.Command.Seat ) };
+				tool.CorrectRevealed( _revealed[1 - tool.Seat] );
+				Raise( new AdminActed( tool ) );
+				return;
 			case AreaGivenAway g:
 				Raise( g with { Attacker = View( g.Attacker ) } );
 				return;
 			case ScanResolved s:
 				_turnBegun = false; // the shot is still to come
 				_firedThisTurn = false;
+				Raise( s with { Attacker = View( s.Attacker ), Defender = View( s.Defender ) } );
+				return;
+			case SonarResolved s:
 				Raise( s with { Attacker = View( s.Attacker ), Defender = View( s.Defender ) } );
 				return;
 			case ShotFired f:

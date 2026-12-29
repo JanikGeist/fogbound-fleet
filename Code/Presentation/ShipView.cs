@@ -384,6 +384,8 @@ public sealed class ShipView : Component
 				r.Attributes.Set( "CamoPattern", (float)l.Camo.Pattern );
 				r.Attributes.Set( "CamoColorA", Rgb( Lift( a, gain ) ) );
 				r.Attributes.Set( "CamoColorB", Rgb( Lift( b, gain ) ) );
+				r.Attributes.Set( "CamoColorC", Rgb( Lift( ShipCamo.PatternPaint( l.Camo.C ), gain ) ) );
+				r.Attributes.Set( "CamoColorD", Rgb( Lift( ShipCamo.PatternPaint( l.Camo.D ), gain ) ) );
 				r.Attributes.Set( "CamoSeed", CamoMath.Seed( _set?.Id ?? "" ) ); // each class has its own layout
 				r.Attributes.Set( "CamoClass", (float)CamoMath.ClassIndex( _set?.Id ) );
 				r.Attributes.Set( "CamoPart", (float)ShipCamo.PartIndex( part ) );

@@ -52,6 +52,13 @@ public sealed class MatchRunner
 		}
 
 		var seat = Match.CurrentSeat;
+		if ( Match.CounterTargets is { } battery )
+		{
+			Run( Match.FireSalvo( seat, battery ) ); // the turn proper is the next one
+			AnswerShots();
+			return;
+		}
+
 		if ( _controllers[seat] is IOrderController orders && Match.AvailableOrders( seat, _keepers[seat] ) is { Count: > 0 } available
 			&& orders.ChooseOrder( Match.TargetBoardOf( seat ), Match.Settings.Rules, available ) is { } order )
 		{

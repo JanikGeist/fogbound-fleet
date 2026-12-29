@@ -96,6 +96,33 @@ public class ShopTests
 		Assert.AreEqual( worn, Camouflages.Dress( "cruiser", worn, ShopCatalogue.Find( "barracuda" )! ) );
 	}
 
+	/// <summary>The skins made for battlecruiser and frigate, with today's prices.</summary>
+	[TestMethod]
+	[DataRow( "tiger", 450, "battlecruiser" )]
+	[DataRow( "tiger_white", 120, "battlecruiser" )]
+	[DataRow( "wildfire", 500, "battlecruiser" )]
+	[DataRow( "echo_sounder", 450, "frigate" )]
+	[DataRow( "echo_sounder_amber", 120, "frigate" )]
+	[DataRow( "frigatebird", 500, "frigate" )]
+	[DataRow( "tartan", 550, "battlecruiser,frigate" )]
+	[DataRow( "stained_glass", 600, "battlecruiser,frigate" )]
+	public void SkinsOfTheNewShipsFitOnlyThem( string id, int price, string ships )
+	{
+		var item = ShopCatalogue.Find( id )!;
+		Assert.AreEqual( price, item.Price );
+		CollectionAssert.AreEqual( ships.Split( ',' ), Camouflages.ShipClasses.Where( item.Fits ).ToArray() );
+	}
+
+	[TestMethod]
+	public void TheNewShipsWearWhatEveryShipCanWear()
+	{
+		// The place in the list is the class's row in the pattern tables, so the order is fixed.
+		CollectionAssert.AreEqual( new[] { "carrier", "battleship", "cruiser", "submarine", "destroyer", "battlecruiser", "frigate" }, Camouflages.ShipClasses.ToArray() );
+		Assert.AreEqual( "battlecruiser:tiger:white_tiger,frigate:koi:showa", Camouflages.Sanitize( "frigate:koi:showa,battlecruiser:tiger:white_tiger" ) );
+		Assert.AreEqual( "", Camouflages.Sanitize( "frigate:tiger:bengal,battlecruiser:spearhead:rust" ) );
+		Assert.AreEqual( "battlecruiser:tiger:bengal", Camouflages.OnlyOwned( "battlecruiser:tiger:white_tiger", Owning( "tiger" ) ) );
+	}
+
 	[TestMethod]
 	public void DressingKeepsWhatFitsTogether()
 	{

@@ -22,7 +22,7 @@ public static class OrderPattern
 		new[] { (0, 0), (0, -1), (0, 1), (-1, 0), (1, 0) },
 	};
 
-	/// <summary>Cells the order covers at the given strength on an open map: 10 for a full air strike on a line of 10. For rapid fire the number of shots.</summary>
+	/// <summary>Cells the order covers at the given strength on an open map: 10 for a full air strike on a line of 10. For rapid fire and bracket the number of shots, for sonar the number of pings.</summary>
 	public static int Size( OrderKind kind, int strength, int lineLength ) => strength <= 0 ? 0 : kind switch
 	{
 		OrderKind.AirStrike => Math.Max( FleetOrders.MinCells, DivideUp( lineLength * strength, 5 ) ),
@@ -30,6 +30,8 @@ public static class OrderPattern
 		OrderKind.SpotterPlane => 3 * strength,
 		OrderKind.Torpedo => Math.Max( FleetOrders.MinCells, DivideUp( lineLength * strength, 3 ) ),
 		OrderKind.RapidFire => Math.Max( FleetOrders.MinCells, 2 * strength ),
+		OrderKind.Bracket => Math.Max( FleetOrders.MinCells, strength + 1 ),
+		OrderKind.Sonar => 1,
 		_ => 0,
 	};
 
@@ -100,6 +102,7 @@ public static class OrderPattern
 				break;
 
 			case OrderKind.RapidFire:
+			case OrderKind.Sonar:
 				cells.AddRange( order.Targets );
 				break;
 		}
@@ -107,10 +110,92 @@ public static class OrderPattern
 		return cells;
 	}
 
-	/// <summary>The cells of an order that would still tell something: those of <see cref="CellsOf"/> that are not shot yet.</summary>
+	/// <summary>
+	/// <see cref="CellsOf"/> for a match in progress. Only a bracket needs the board: it walks over cells that were hit, so its cells are those where a
+	/// shell falls in any case. It has none if the aimed cell is known to be empty.
+	/// </summary>
+	public static List<Coord> CellsOn( FleetOrder order, int strength, TargetBoard board )
+	{
+		if ( order.Kind != OrderKind.Bracket )
+		{
+			return CellsOf( order, strength, board.Shape, board.HasEmplacements );
+		}
+
+		var cells = new List<Coord>();
+		if ( strength <= 0 || !(board.CanShell( order.Aim ) || board.StateAt( order.Aim ) is CellState.Hit or CellState.Sunk) )
+		{
+			return cells;
+		}
+
+		var run = new BracketRun( order, strength );
+		while ( run.Next( board ) is { } c )
+		{
+			cells.Add( c );
+			run.Landed( ShotResult.Miss );
+		}
+
+		return cells;
+	}
+
+	/// <summary>
+	/// Cells a bracket gets to only while its shells keep hitting, without those of <see cref="CellsOn"/>: on each side as far as it goes if the
+	/// other side misses at once. For the aiming preview.
+	/// </summary>
+	public static List<Coord> BracketReach( FleetOrder order, int strength, TargetBoard board )
+	{
+		var certain = CellsOn( order, strength, board );
+		var reach = new List<Coord>();
+		if ( certain.Count == 0 )
+		{
+			return reach;
+		}
+
+		var forward = (order.Rotation & 3) is 0 or 1;
+		foreach ( var hits in new[] { true, false } )
+		{
+			var run = new BracketRun( order, strength );
+			while ( run.Next( board ) is { } c )
+			{
+				if ( !certain.Contains( c ) )
+				{
+					reach.Add( c );
+				}
+
+				var ahead = c.X + c.Y > order.Aim.X + order.Aim.Y == forward;
+				run.Landed( ahead == hits ? ShotResult.Hit : ShotResult.Miss );
+			}
+		}
+
+		return reach;
+	}
+
+	/// <summary>
+	/// The turn a bracket starts with on a cell: along the hits beside it if there are any, else the one it has. A line without an open cell is
+	/// only kept if the other one has none either.
+	/// </summary>
+	public static int BracketTurn( Coord aim, int rotation, int strength, TargetBoard board )
+	{
+		var best = rotation & 3;
+		var bestScore = -1;
+		foreach ( var r in new[] { rotation & 3, (rotation + 1) & 3 } )
+		{
+			var (x, y) = (r & 1) == 0 ? (1, 0) : (0, 1);
+			var score = CellsOn( FleetOrder.Aimed( OrderKind.Bracket, aim, r ), strength, board ).Count == 0 ? 0 : IsHit( aim.Offset( x, y ) ) || IsHit( aim.Offset( -x, -y ) ) ? 2 : 1;
+			if ( score > bestScore )
+			{
+				(best, bestScore) = (r, score);
+			}
+		}
+
+		return best;
+
+		bool IsHit( Coord c ) => board.Shape.Contains( c ) && board.StateAt( c ) == CellState.Hit;
+	}
+
+	/// <summary>The cells of an order that would still tell something: those of <see cref="CellsOn"/> that are not shot yet.</summary>
 	public static List<Coord> OpenCells( FleetOrder order, int strength, TargetBoard board )
 	{
-		var cells = CellsOf( order, strength, board.Shape, board.HasEmplacements );
+		var cells = CellsOn( order, strength, board );
 		cells.RemoveAll( c => !board.CanShell( c ) );
 		return cells;
 	}
@@ -121,7 +206,7 @@ public static class OrderPattern
 	/// <summary>True if turning the order changes its cells (a full scan or cross looks the same in every rotation).</summary>
 	public static bool CanRotate( OrderKind kind, int strength ) => kind switch
 	{
-		OrderKind.RapidFire => false,
+		OrderKind.RapidFire or OrderKind.Sonar => false,
 		OrderKind.SpotterPlane => strength < 3,
 		OrderKind.Broadside => strength < 4,
 		_ => true,

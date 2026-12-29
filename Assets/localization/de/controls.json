@@ -41,6 +41,8 @@
 	"controls.place.rotate": "Drehen",
 	"controls.place.cycle.keys": "Tab",
 	"controls.place.cycle": "Nächstes Schiff",
+	"controls.place.swap.keys": "X",
+	"controls.place.swap": "Anderes Schiff wählen (Flottenbefehle gegen die KI)",
 	"controls.place.move.keys": "Pfeiltasten",
 	"controls.place.move": "Mit der Tastatur bewegen",
 	"controls.place.confirm.keys": "Enter",
@@ -53,6 +55,8 @@
 	"controls.place.cancel": "Gehaltenes Schiff zurücklegen",
 	"controls.general.menu.keys": "Esc · Menü-Knopf",
 	"controls.general.menu": "Pausenmenü",
+	"controls.general.chat.keys": "T",
+	"controls.general.chat": "Chat (online)",
 	"controls.hint.more": "Alle Tasten: Menü › Steuerung",
 	"controls.hint.ok": "Verstanden",
 	"controls.section.orders": "Flottenbefehle",
@@ -71,5 +75,5 @@
 	"controls.orders.scan.keys": "Aufklärer",
 	"controls.orders.scan": "Zählt Schiffsfelder, danach schießt du noch. Die Markierung verschwindet: merk sie dir.",
 	"controls.orders.emplacements.keys": "Stellungen",
-	"controls.orders.emplacements": "Wähle auf Inselkarten zwei, die gegnerische Befehle stören, dazu gratis eine Attrappe. Ein Schuss zerstört eine."
+	"controls.orders.emplacements": "Wähle auf Inselkarten zwei, die gegnerische Befehle stören. Ein Schuss zerstört eine."
 }

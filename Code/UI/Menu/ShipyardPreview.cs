@@ -1,7 +1,7 @@
 using Schiffe.Core.Flags;
 using Schiffe.Core.Fleets;
 using Schiffe.Core.Grid;
-using Schiffe.Data;
+using Schiffe.Core.Rules;
 using Schiffe.Game;
 using Schiffe.Presentation;
 
@@ -183,7 +183,7 @@ public sealed class ShipyardPreview : Component
 		zone.Columns = 5;
 		zone.Rows = 5;
 		zone.CellSize = CellSize;
-		var length = ContentCatalog.ShipClasses().FirstOrDefault( s => s.Id == _classId )?.Length ?? 3;
+		var length = RuleSetPresets.Classes.FirstOrDefault( s => s.Id.Value == _classId )?.Length ?? 3;
 		var placement = new ShipPlacement( new ShipClassId( _classId ), new Coord( 0, 2 ), Orientation.Horizontal, length );
 		Ship = ShipView.Create( _root, zone, placement, _livery, $"Shipyard {_classId}" );
 		Ship.Flag = Flag;
